@@ -33,6 +33,61 @@ const VERSAO_GRAPH = 'v21.0';
 // reenviar a mesma compra para sempre.
 const IDADE_MAXIMA_MS = 24 * 60 * 60 * 1000;
 
+/* ---------------- LIMITE DE REQUISIÇÕES ----------------
+   O endereço é público. Cada chamada que passa do formato custa uma leitura
+   no Firestore e um POST no Graph do Meta -- dinheiro e cota de API. Sem
+   limite, um laço de shell consome os dois a noite inteira.
+
+   O que isto é e o que NÃO é, para não dar falsa segurança: cada função da
+   Vercel vive num processo próprio e efêmero, e há vários ao mesmo tempo.
+   Então esta contagem é POR INSTÂNCIA, não global. Ela segura o caso comum
+   (um script, de um endereço, repetindo) e não segura um ataque distribuído
+   por muitos IPs.
+
+   Quem realmente segura o caso grave é outra coisa, que já existe: o evento
+   só sai se o código corresponder a um pedido DE VERDADE, feito nas últimas
+   24 horas e não cancelado. Quem quisesse envenenar a conta de anúncios
+   teria que fazer pedidos de verdade na loja. O limite aqui é contra
+   desperdício, não contra fraude. */
+const JANELA_MS       = 60 * 1000;
+const POR_IP          = 12;    // por minuto, por endereço
+const TETO_INSTANCIA  = 240;   // por minuto, somando todo mundo
+const MAX_CHAVES      = 5000;  // teto de memória: Map sem poda vira vazamento
+
+const porIp        = new Map();   // ip     -> { n, reinicia }
+const jaEnviados   = new Map();   // codigo -> quando foi aceito
+let instanciaN     = 0;
+let instanciaReinicia = 0;
+
+function podar(agora){
+  for(const [k, v] of porIp)      if (v.reinicia <= agora) porIp.delete(k);
+  for(const [k, t] of jaEnviados) if (agora - t > IDADE_MAXIMA_MS) jaEnviados.delete(k);
+  // Cinto e suspensório: se mesmo assim crescer, a entrada mais velha sai.
+  // Map em JavaScript preserva a ordem de inserção, então a primeira é a mais velha.
+  while (porIp.size      > MAX_CHAVES) porIp.delete(porIp.keys().next().value);
+  while (jaEnviados.size > MAX_CHAVES) jaEnviados.delete(jaEnviados.keys().next().value);
+}
+
+/** Devolve 0 se pode passar, ou os segundos que faltam para liberar. */
+function esperaNecessaria(ip, agora){
+  podar(agora);
+
+  if (instanciaReinicia <= agora) { instanciaN = 0; instanciaReinicia = agora + JANELA_MS; }
+  if (instanciaN >= TETO_INSTANCIA) return Math.ceil((instanciaReinicia - agora) / 1000);
+
+  let reg = porIp.get(ip);
+  if (!reg || reg.reinicia <= agora) { reg = { n: 0, reinicia: agora + JANELA_MS }; porIp.set(ip, reg); }
+  if (reg.n >= POR_IP) return Math.ceil((reg.reinicia - agora) / 1000);
+
+  reg.n++; instanciaN++;
+  return 0;
+}
+
+function limparLimite(){
+  porIp.clear(); jaEnviados.clear();
+  instanciaN = 0; instanciaReinicia = 0;
+}
+
 /** SHA-256 em hexadecimal, como o Meta exige para dado pessoal. */
 function hash(valor) {
   if (!valor) return undefined;
@@ -86,7 +141,8 @@ async function lerPedido(codigo) {
 module.exports = handler;
 // Abertos para os testes: é o que permite provar, sem rede e sem token, que
 // um código inventado não vira venda e que nada pessoal sai sem hash.
-module.exports.__teste = { hash, normalizarTexto, normalizarTelefone, valor };
+module.exports.__teste = { hash, normalizarTexto, normalizarTelefone, valor,
+                           limparLimite, POR_IP, TETO_INSTANCIA };
 
 async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -106,9 +162,28 @@ async function handler(req, res) {
   corpo = corpo || {};
 
   const codigo = String(corpo.code || '').trim();
-  // O código é gerado como MK- mais 5 caracteres de um alfabeto sem I, O, 0 e 1
+  // O código é gerado como MK- mais 5 caracteres de um alfabeto sem I, O, 0 e 1.
+  // Esta checagem vem antes do limite de propósito: recusar lixo não gasta
+  // nada, e não deve consumir a cota de quem está usando o site de verdade.
   if (!/^MK-[A-HJ-NP-Z2-9]{5}$/.test(codigo)) {
     return res.status(400).json({ erro: 'código de pedido inválido' });
+  }
+
+  const agora = Date.now();
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'sem-ip';
+
+  // Antes da leitura no Firestore: é justamente ela que queremos poupar.
+  const espera = esperaNecessaria(ip, agora);
+  if (espera > 0) {
+    res.setHeader('Retry-After', String(espera));
+    return res.status(429).json({ erro: 'requisições demais', tenteEm: espera });
+  }
+
+  // Mesmo pedido pedido duas vezes não vira dois POSTs no Graph. O Meta já
+  // juntaria os dois pelo event_id, então o segundo envio é trabalho jogado
+  // fora -- e é o retry do próprio site que mais cai aqui, não um ataque.
+  if (jaEnviados.has(codigo)) {
+    return res.status(200).json({ ok: true, repetido: true });
   }
 
   let pedido;
@@ -180,6 +255,7 @@ async function handler(req, res) {
       console.error('meta capi recusou:', JSON.stringify(resposta).slice(0, 500));
       return res.status(502).json({ erro: 'meta recusou o evento', detalhe: resposta.error || null });
     }
+    jaEnviados.set(codigo, agora);
     return res.status(200).json({ ok: true, recebidos: resposta.events_received || 0 });
   } catch (e) {
     console.error('meta capi falhou:', e && e.message);

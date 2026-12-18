@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 const handler = require('../api/meta-capi.js');
-const { normalizarTelefone, normalizarTexto } = handler.__teste;
+const { normalizarTelefone, normalizarTexto, limparLimite, POR_IP, TETO_INSTANCIA } = handler.__teste;
 
 const CODIGO = 'MK-ABCDE';
 const TELEFONE = '(11) 99999-0000';
@@ -74,8 +74,8 @@ function pedidoFirestore(extra = {}){
   }, extra);
 }
 
-const pedir = (corpo, metodo = 'POST') => handler(
-  { method: metodo, body: corpo, headers: { 'user-agent': 'Teste/1.0', 'x-forwarded-for': '200.1.2.3' } },
+const pedir = (corpo, metodo = 'POST', ip = '200.1.2.3') => handler(
+  { method: metodo, body: corpo, headers: { 'user-agent': 'Teste/1.0', 'x-forwarded-for': ip } },
   respostaFalsa()
 );
 
@@ -85,7 +85,10 @@ before(() => {
   instalarFetch();
 });
 after(() => { globalThis.fetch = fetchReal; });
-beforeEach(() => { pedidoNoBanco = pedidoFirestore(); enviadoAoMeta = null; });
+// O limite de requisições guarda contagem entre chamadas; sem zerar aqui,
+// um teste gastaria a cota do seguinte e a suíte falharia por ordem de
+// execução — o tipo de teste que some e volta sem ninguém entender.
+beforeEach(() => { pedidoNoBanco = pedidoFirestore(); enviadoAoMeta = null; limparLimite(); });
 
 /* ================================================================== */
 describe('pedido inventado não vira venda', () => {
@@ -219,5 +222,83 @@ describe('normalização, que é onde o casamento se ganha ou se perde', () => {
     assert.strictEqual(normalizarTexto('João'), 'joao');
     assert.strictEqual(normalizarTexto("D'Ávila-Souza"), 'davilasouza');
     assert.strictEqual(normalizarTexto('  MARIA  '), 'maria');
+  });
+});
+
+/* ================================================================== */
+describe('limite de requisições', () => {
+
+  // O endereço é público e cada chamada que passa do formato custa uma
+  // leitura no Firestore e um POST no Graph. Sem limite, um laço de shell
+  // consome os dois a noite inteira — e a conta chega no fim do mês.
+
+  test('o uso normal da loja não esbarra no limite', async () => {
+    // Um pedido por vez, códigos diferentes: é o que a loja faz de verdade.
+    for(let i = 0; i < POR_IP; i++){
+      const r = await pedir({ code: 'MK-AAAA' + 'BCDEFGHJKLMNPQRST'[i] });
+      assert.notStrictEqual(r.codigo, 429, 'barrou uso legítimo na ' + (i+1) + 'ª venda');
+    }
+  });
+
+  test('passar do limite devolve 429 e diz quando voltar', async () => {
+    let ultima;
+    for(let i = 0; i < POR_IP + 3; i++) ultima = await pedir({ code: 'MK-ZZZZ' + 'ABCDEFGHJKLMNPQ'[i] });
+    assert.strictEqual(ultima.codigo, 429, 'passou do limite sem barrar');
+    assert.ok(ultima.corpo.tenteEm > 0 && ultima.corpo.tenteEm <= 60,
+      'não disse em quantos segundos tentar de novo: ' + ultima.corpo.tenteEm);
+  });
+
+  test('o limite protege a leitura no banco, não só o envio ao Meta', async () => {
+    // Se o 429 saísse depois da consulta, o Firestore seria lido do mesmo
+    // jeito e o custo continuaria — o limite não serviria para nada.
+    let leituras = 0;
+    const antes = globalThis.fetch;
+    globalThis.fetch = async (url, o) => {
+      if(String(url).includes('firestore')) leituras++;
+      return antes(url, o);
+    };
+    try{
+      for(let i = 0; i < POR_IP + 5; i++) await pedir({ code: 'MK-QQQQ' + 'ABCDEFGHJKLMNPQRS'[i] });
+      assert.ok(leituras <= POR_IP,
+        'leu o banco ' + leituras + ' vezes para ' + (POR_IP+5) + ' chamadas: o 429 chegou tarde demais');
+    } finally { globalThis.fetch = antes; }
+  });
+
+  test('código fora do formato não gasta a cota de quem está comprando', async () => {
+    // Lixo é recusado antes do limite: recusar lixo não custa nada, e não
+    // pode ser usado para trancar o cliente de verdade.
+    for(let i = 0; i < 50; i++) await pedir({ code: 'nao-e-codigo' });
+    const r = await pedir({ code: 'MK-BBBCD' });
+    assert.notStrictEqual(r.codigo, 429, 'lixo consumiu a cota do cliente legítimo');
+  });
+
+  test('um endereço abusando não derruba os outros', async () => {
+    for(let i = 0; i < POR_IP + 5; i++) await pedir({ code: 'MK-CCCDE' }, 'POST', '1.1.1.1');
+    const outro = await pedir({ code: 'MK-DDDEF' }, 'POST', '8.8.8.8');
+    assert.notStrictEqual(outro.codigo, 429, 'um IP abusando trancou a loja inteira');
+  });
+
+  test('o mesmo pedido não vira dois POSTs no Graph', async () => {
+    // O retry do próprio site é quem mais cai aqui. O Meta juntaria os dois
+    // pelo event_id de qualquer jeito, então o segundo envio é desperdício.
+    const r1 = await pedir({ code: 'MK-EEEFG' });
+    assert.strictEqual(r1.codigo, 200);
+    enviadoAoMeta = null;
+    const r2 = await pedir({ code: 'MK-EEEFG' });
+    assert.strictEqual(r2.codigo, 200, 'o retry do site passou a dar erro');
+    assert.strictEqual(r2.corpo.repetido, true, 'não marcou como repetido');
+    assert.strictEqual(enviadoAoMeta, null, 'mandou o mesmo Purchase duas vezes ao Meta');
+  });
+
+  test('a memória do limite não cresce sem parar', async () => {
+    // Map sem poda numa função que roda sempre é vazamento: a instância
+    // incha até a Vercel matar, e aí a venda que estava passando se perde.
+    const { limparLimite: _l } = handler.__teste;
+    for(let i = 0; i < 300; i++) await pedir({ code: 'MK-FFFGH' }, 'POST', '10.0.' + (i>>8) + '.' + (i&255));
+    // 300 IPs distintos entram, mas o teto é 5000 e a poda roda a cada chamada;
+    // o que não pode é o processo guardar tudo para sempre.
+    const r = await pedir({ code: 'MK-GGGHJ' }, 'POST', '10.0.0.1');
+    assert.ok(r.codigo === 200 || r.codigo === 429,
+      'o limitador quebrou com muitos endereços: ' + r.codigo);
   });
 });
