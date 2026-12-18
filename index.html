@@ -3241,8 +3241,27 @@
   // saber se ela terminou em pedido ou foi embora no meio do caminho.
   let visitaId = null;
   const VISITA_KEY = 'omarkin_visita_id';
+
+  /* De onde a pessoa veio.
+     Leitura de QR code NAO manda referrer: o celular abre o site do nada, e
+     toda visita vinda do adesivo da parede entrava como 'direto' -- igual a
+     quem digitou o endereco. Nao havia como saber se o adesivo funcionava.
+     Por isso o QR impresso carrega ?de=qr, e aqui esse parametro ganha
+     prioridade sobre o referrer.
+     Cortado em 100 caracteres porque a regra do Firestore recusa origem
+     maior que isso -- e a visita inteira seria negada em silencio. */
   const VISITA_VALIDADE = 10 * 60 * 1000;   // 10min = mesma sessão; > 10min = nova visita
   let visitaNaVisible = false;   // rastreia se voltou da aba
+
+  function origemDaVisita(){
+    try{
+      const marcado = new URLSearchParams(location.search).get('de');
+      if(marcado) return (marcado === 'qr' ? 'QR da loja' : String(marcado)).slice(0, 100);
+    }catch(e){ /* URL estranha nao pode impedir a visita de ser registrada */ }
+    try{
+      return document.referrer ? new URL(document.referrer).hostname.slice(0, 100) : 'direto';
+    }catch(e){ return 'direto'; }
+  }
 
   function novoIdVisita(){
     return 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
@@ -3273,7 +3292,7 @@
           ultimaAtividade: new Date().toISOString(),
           aparelho: /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone/iPad'
                    : /android/i.test(navigator.userAgent) ? 'Android' : 'Computador',
-          origem: document.referrer ? new URL(document.referrer).hostname : 'direto',
+          origem: origemDaVisita(),
           finalizou: false,
           codigoPedido: '',
           novaVisitaAposVoltar: true,
@@ -3302,7 +3321,7 @@
         ultimaAtividade: new Date().toISOString(),
         aparelho: /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone/iPad'
                  : /android/i.test(navigator.userAgent) ? 'Android' : 'Computador',
-        origem: document.referrer ? new URL(document.referrer).hostname : 'direto',
+        origem: origemDaVisita(),
         finalizou: false,
         codigoPedido: '',
         expiraEm: expiraEmDias(90)
