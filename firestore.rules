@@ -104,9 +104,18 @@ service cloud.firestore {
     }
 
     // ---------- FINANCEIRO (SÓ GERENTE) ----------
+    // CORRIGIDO: ler o caixa exigia a permissao 'financeiro', mas GRAVAR
+    // bastava estar na equipe -- entregador e a conta da impressora inclusos.
+    // Quem nao pode ver o movimento podia reescrever a lista inteira e apagar
+    // o faturamento do mes, e a tela nao mostraria erro nenhum (a chamada em
+    // lancarVendaNoFinanceiro ja trata falha em silencio, de proposito).
+    //
+    // Quem grava de verdade: o caixa, ao fechar um pagamento, e o financeiro,
+    // ao lancar entrada ou saida a mao. Entao e esse o tamanho da porta.
     match /store/cashflow {
       allow read: if temPermissao('financeiro');
-      allow write: if ehEquipe();
+      allow write: if temPermissao('caixa') || temPermissao('financeiro')
+                   || temPermissao('pedidos');
     }
     match /store/fixedcosts {
       allow read, write: if temPermissao('financeiro');

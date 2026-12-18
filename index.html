@@ -1763,7 +1763,27 @@
   ];
 
   function genId(){ return "p" + Date.now() + Math.floor(Math.random()*1000); }
-  function genOrderCode(){ return "MK-" + Math.floor(1000 + Math.random()*9000); }
+  /* O codigo do pedido E a chave de acesso a ele: a regra do Firestore deixa
+     qualquer um ler /orders/{codigo} sem login, porque o cliente acompanha o
+     pedido pelo link sem ter conta.
+
+     Enquanto isto eram 4 digitos existiam 9.000 codigos possiveis. Nove mil se
+     varre em minutos, e cada acerto devolvia nome, telefone, endereco e itens
+     -- a base de clientes inteira pela porta da frente, sem senha. E pior:
+     saveOrder faz doc(code).set(), que sobrescreve. Com 9.000 codigos, por
+     volta do pedido 110 ja era mais provavel que nao haver duas comandas com o
+     mesmo numero, e a segunda apagava a primeira calada.
+
+     Mesmo alfabeto e mesmo tamanho do painel (sem I, O, 0 e 1, que se confundem
+     lidos em voz alta no balcao): 32^5 = 33.554.432. Tambem e o formato que a
+     api/meta-capi.js ja exigia -- com 4 digitos ela recusava com 400 TODA venda
+     vinda do site, entao a Conversions API nunca contou uma compra sequer. */
+  function genOrderCode(){
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sem I,O,0,1
+    let s = "";
+    for(let i = 0; i < 5; i++) s += chars[Math.floor(Math.random()*chars.length)];
+    return "MK-" + s;
+  }
   function escapeHtml(str){ return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function money(n){ return "R$ " + Number(n).toFixed(2).replace('.',','); }
 

@@ -1,0 +1,26 @@
+# A Vercel publica TUDO que esta no repositorio. Sem este arquivo,
+# https://www.markinchefsb.com.br/firestore.rules devolvia as regras de
+# seguranca inteiras (19 KB), com os comentarios que explicam cada falha ja
+# corrigida -- um roteiro pronto para quem quisesse procurar a proxima.
+# Tambem estavam publicos CLAUDE.md, DEPLOYMENT.md e os arquivos do agente
+# de impressao. Nada disso e servido para o cliente da lanchonete.
+#
+# Conferido no ar antes e depois. O site nao usa nenhum destes arquivos.
+
+# Regras e configuracao do Firebase (vao para o Firebase, nao para a web)
+firestore.rules
+firestore.indexes.json
+firebase.json
+
+# Documentacao do projeto
+*.md
+!privacidade.html
+
+# Agente de impressao: roda no computador da loja, nunca no navegador
+agente-impressora/
+
+# Testes e dependencias de desenvolvimento
+testes/
+package.json
+package-lock.json
+node_modules/
