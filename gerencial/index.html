@@ -445,6 +445,12 @@
   .passo-print b{color:var(--mustard);}
 
   /* ---------- TURBINAR (pedido manual) ---------- */
+  .tirar-lista{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px;}
+  .tirar-chip{background:transparent; border:1.5px solid var(--line); color:var(--cream);
+    border-radius:99px; padding:9px 15px; font:inherit; font-size:14px; cursor:pointer;
+    transition:.15s; touch-action:manipulation;}
+  .tirar-chip.on{background:var(--tomato); border-color:var(--tomato); color:#fff; font-weight:700;}
+
   .extras-head{display:flex; align-items:center; gap:14px; padding-bottom:16px; margin-bottom:16px; border-bottom:1px solid var(--line);}
   .extras-icon{width:56px; height:56px; border-radius:14px; background:rgba(229,118,46,0.15); display:flex; align-items:center; justify-content:center; font-size:26px; flex-shrink:0; overflow:hidden;}
   .extras-icon img{width:100%; height:100%; object-fit:cover;}
@@ -1530,6 +1536,33 @@
           </div>
           <div class="field"><label>Descrição</label><textarea id="fDesc" placeholder="Descrição curta do produto"></textarea></div>
           <div class="field">
+            <label>O que o cliente pode mandar tirar</label>
+            <input type="text" id="fIngredientes" placeholder="Ex: cheddar, bacon, picles, cebola">
+            <div style="font-size:12px; color:rgba(242,233,218,.6); margin-top:6px;">
+              Separe por vírgula. Vira um botão "Sem cebola" para o cliente, sem mudar o preço.
+              <b>Vazio = nenhum botão</b> neste produto.
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label>Tipo de carne</label>
+              <select id="fCarneTipo">
+                <option value="">Não tem carne</option>
+                <option value="bovina">Bovina</option>
+                <option value="frango">Frango</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Quantas carnes</label>
+              <input type="number" id="fCarneQtd" min="0" max="5" step="1" placeholder="1">
+            </div>
+          </div>
+          <div class="field" style="margin-top:-8px;">
+            <div style="font-size:12px; color:rgba(242,233,218,.6);">
+              É o que a Cozinha soma na Chapa: "5 carnes bovinas". Deixe em branco para bebida e porção.
+            </div>
+          </div>
+          <div class="field">
             <label>Foto do produto (opcional)</label>
             <input type="file" id="fPhoto" accept="image/*">
             <div id="fPhotoWrap" style="margin-top:12px; display:none;">
@@ -2571,8 +2604,14 @@
         <div class="extras-icon" id="moExIcon">🍔</div>
         <div><strong id="moExName"></strong><span id="moExPrice"></span></div>
       </div>
-      <p class="extras-hint">Pergunte ao cliente se quer algum extra. Se não, é só pular.</p>
-      <div id="moExList"></div>
+      <div id="moTirarBox" style="display:none;">
+        <p class="extras-hint">Quer tirar alguma coisa? Não muda o preço.</p>
+        <div id="moTirarList" class="tirar-lista"></div>
+      </div>
+      <div id="moExBox">
+        <p class="extras-hint">Pergunte ao cliente se quer algum extra. Se não, é só pular.</p>
+        <div id="moExList"></div>
+      </div>
       <div class="extras-total"><span>Total do lanche</span><strong id="moExTotal">R$ 0,00</strong></div>
       <button class="btn-primary" id="moExConfirm" style="width:100%; padding:15px; font-size:15px;">Adicionar ao pedido</button>
       <button class="btn-ghost" id="moExSkip" style="width:100%; margin-top:10px;">Sem extras</button>
@@ -3073,6 +3112,31 @@
     try{ await db.collection('store').doc('menu').set({items: products}); showToast("Cardápio atualizado ✓"); }
     catch(e){ alert("Não foi possível salvar. Tente novamente."); }
   }
+  /* A MESMA lista do site do cliente. Se as duas divergirem, o balcao oferece
+     tirar uma coisa que o site nao oferece (ou o contrario) para o mesmo
+     lanche -- e um teste cobra que elas sejam iguais, porque divergir aqui e
+     silencioso: ninguem compara dois arquivos de 130 KB a olho. */
+  const INGREDIENTES_PADRAO = {
+    'bugue do papai':  ['cheddar','bacon','picles','molho defumado','tare'],
+    'prime chicken':   ['provolone','alface','tomate','molho especial'],
+    'big chef':        ['queijo','alface','cebola','picles','molho especial'],
+    'classic onion':   ['cheddar','cebola caramelizada'],
+    "chef's burguer":  ['cheddar','geleia de bacon','cebola crispy','molho jalapeno'],
+    'retro burguer':   ['cheddar','picles','cebola','ketchup','maionese','mostarda'],
+    'salad bacon':     ['cheddar','bacon','alface','tomate','molho especial'],
+    'classic bacon':   ['cheddar','bacon','molho especial'],
+    'classic salad':   ['cheddar','alface','tomate','molho especial'],
+    'classic burguer': ['cheddar']
+  };
+
+  function ingredientesDe(p){
+    if(!p) return [];
+    if(Array.isArray(p.ingredientes)){
+      return p.ingredientes.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
+    }
+    return INGREDIENTES_PADRAO[String(p.name || '').trim().toLowerCase()] || [];
+  }
+
   /* O que foi tirado do lanche, pronto para mostrar: "SEM CEBOLA, SEM PICLES".
 
      Le os dois formatos de proposito. Pedido NOVO traz 'retirar' (lista);
@@ -3152,6 +3216,9 @@
     document.getElementById('fIcon').value = "";
     document.getElementById('fTag').value = "";
     document.getElementById('fDesc').value = "";
+    document.getElementById('fIngredientes').value = "";
+    document.getElementById('fCarneTipo').value = "";
+    document.getElementById('fCarneQtd').value = "";
     pendingPhoto = null;
     document.getElementById('fPhoto').value = "";
     document.getElementById('fPhotoWrap').style.display = 'none';
@@ -3190,6 +3257,12 @@
     document.getElementById('fIcon').value = p.icon || "";
     document.getElementById('fTag').value = p.tag || "";
     document.getElementById('fDesc').value = p.desc || "";
+    /* Mostra a lista que ESTA valendo, inclusive a embutida de quem nunca
+       salvou nada aqui -- senao o campo apareceria vazio num lanche que ja
+       mostra botoes no site, e quem salvasse apagaria os botoes sem querer. */
+    document.getElementById('fIngredientes').value = ingredientesDe(p).join(', ');
+    document.getElementById('fCarneTipo').value = p.carneTipo || "";
+    document.getElementById('fCarneQtd').value = (p.carneQtd === 0 || p.carneQtd) ? p.carneQtd : "";
     pendingPhoto = null;
     document.getElementById('fPhoto').value = "";
     if(p.photo){ document.getElementById('fPhotoPreview').src = p.photo; document.getElementById('fPhotoWrap').style.display = 'block'; }
@@ -3225,6 +3298,11 @@
     const icon = document.getElementById('fIcon').value.trim();
     const tag = document.getElementById('fTag').value.trim();
     const desc = document.getElementById('fDesc').value.trim();
+    const ingredientes = document.getElementById('fIngredientes').value
+      .split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    const carneTipo = document.getElementById('fCarneTipo').value;
+    const carneQtdRaw = document.getElementById('fCarneQtd').value;
+    const carneQtd = carneQtdRaw === '' ? (carneTipo ? 1 : 0) : Math.max(0, parseInt(carneQtdRaw, 10) || 0);
     const editingId = document.getElementById('editingId').value;
     const errEl = document.getElementById('formError');
     if(!name || !priceRaw || isNaN(parseFloat(priceRaw))){ errEl.textContent = "Preencha ao menos o nome e um preço válido."; return; }
@@ -3235,10 +3313,13 @@
       if(idx > -1){
         const prev = products[idx] || {};
         const photo = pendingPhoto !== null ? pendingPhoto : (prev.photo || "");
-        products[idx] = {id: editingId, name, cat, price, cost, icon, tag, desc, photo, active: prev.active !== false, recipe: prev.recipe || []};
+        products[idx] = {id: editingId, name, cat, price, cost, icon, tag, desc, photo,
+                         ingredientes, carneTipo, carneQtd,
+                         active: prev.active !== false, recipe: prev.recipe || []};
       }
     }else{
-      products.push({id: genId(), name, cat, price, cost, icon, tag, desc, photo: pendingPhoto || "", active: true, recipe: []});
+      products.push({id: genId(), name, cat, price, cost, icon, tag, desc, photo: pendingPhoto || "",
+                     ingredientes, carneTipo, carneQtd, active: true, recipe: []});
     }
     if(menuSizeBytes() > MENU_SAFE_BYTES){
       document.getElementById('formError').textContent =
@@ -3576,7 +3657,7 @@
     if(brandNew.length > 0){
       // fila configurada pra imprimir na chegada
       if(moduloAtivo('filaimpressao') && features.filaAuto === 'novo'){
-        brandNew.forEach((o, i) => setTimeout(() => printComanda(o.code), 400 * (i+1)));
+        brandNew.forEach((o, i) => setTimeout(() => printComanda(o.code, 'auto'), 400 * (i+1)));
       }
       playNewOrderSound();
       const o = brandNew[0];
@@ -5758,12 +5839,32 @@
     return html;
   }
 
-  function printComanda(code){
+  /* ---------- UMA COMANDA POR PEDIDO ----------
+     A impressao automatica dispara de tres lugares (pedido novo, aceite,
+     lancamento no balcao) e nenhum deles sabia do outro. Dois caminhos
+     coincidindo mandavam a MESMA comanda duas vezes, e a cozinha montava o
+     lanche duas vezes -- nao da para saber, olhando o papel, se sao dois
+     pedidos iguais ou o mesmo pedido impresso em dobro.
+
+     Agora o automatico so imprime um pedido uma vez. O botao continua
+     imprimindo sempre que a pessoa pedir -- e a partir da segunda, o papel
+     sai marcado "2a VIA", que e o que distingue reimpressao de pedido novo
+     para quem esta na chapa. */
+  const jaImpressos = new Set();
+
+  function printComanda(code, origem){
     const o = orders.find(x => x.code === code); if(!o) return;
+    const automatico = origem === 'auto';
+    if(automatico && jaImpressos.has(code)) return;
+
+    const reimpressao = jaImpressos.has(code);
+    jaImpressos.add(code);
+
     const area = document.getElementById('printArea');
     area.innerHTML = `
       <div class="p-logo">O MARKIN</div>
       <div class="p-sub">CHEF'S BURGUER — COMANDA COZINHA</div>
+      ${reimpressao ? '<div class="p-num">2ª VIA</div>' : ''}
       <div class="p-line"></div>
       <div class="p-num">#${o.dailyNumber || '–'}</div>
       ${o.orderType === 'mesa' ? `<div class="p-table">MESA ${escapeHtml(o.table || '?')}</div>` : ''}
@@ -9538,8 +9639,11 @@
     // Lanche que aceita extras: abre a tela de turbinar, igual ao app do cliente
     const extras = products.filter(x => x.cat === 'adicionais' && x.active !== false);
     const aceita = p.cat === 'burguers' && !/não é possível colocar adicionais/i.test(p.desc || '');
-    if(aceita && extras.length > 0){
-      abrirMoExtras(p, qty, extras);
+    // Mesma regra do site: lanche que so tem o que tirar (Classic Burguer)
+    // tambem abre a janela, com a parte dos extras escondida.
+    const podeTirar = ingredientesDe(p).length > 0;
+    if((aceita && extras.length > 0) || podeTirar){
+      abrirMoExtras(p, qty, aceita ? extras : []);
       return;
     }
 
@@ -9554,11 +9658,23 @@
   let moExCtx = null;
 
   function abrirMoExtras(produto, qty, extras){
-    moExCtx = {produto, qty, escolhas:{}};
+    moExCtx = {produto, qty, escolhas:{}, retirar: new Set()};
     document.getElementById('moExName').textContent = produto.name + (qty > 1 ? ` (${qty}x)` : '');
     document.getElementById('moExPrice').textContent = money(produto.price * qty);
     const ico = document.getElementById('moExIcon');
     ico.innerHTML = produto.photo ? `<img src="${produto.photo}" alt="">` : (produto.icon || '🍔');
+
+    const tirar = ingredientesDe(produto);
+    document.getElementById('moTirarBox').style.display = tirar.length ? 'block' : 'none';
+    document.getElementById('moTirarList').innerHTML = tirar.map(ing => `
+      <button type="button" class="tirar-chip" data-motirar="${escapeHtml(ing)}">Sem ${escapeHtml(ing)}</button>`).join('');
+    document.querySelectorAll('[data-motirar]').forEach(b => b.addEventListener('click', () => {
+      const ing = b.dataset.motirar;
+      if(moExCtx.retirar.has(ing)) moExCtx.retirar.delete(ing); else moExCtx.retirar.add(ing);
+      b.classList.toggle('on', moExCtx.retirar.has(ing));
+      atualizarMoExTotal();
+    }));
+    document.getElementById('moExBox').style.display = extras.length ? 'block' : 'none';
 
     document.getElementById('moExList').innerHTML = extras.map(e => `
       <div class="extra-row" data-moexrow="${e.id}">
@@ -9600,14 +9716,18 @@
     });
     document.getElementById('moExTotal').textContent = money(total);
     const n = Object.values(moExCtx.escolhas).reduce((s,q) => s+q, 0);
+    const t = moExCtx.retirar.size;
+    const partes = [];
+    if(n) partes.push(n + ' extra' + (n>1?'s':''));
+    if(t) partes.push(t + ' retirada' + (t>1?'s':''));
     document.getElementById('moExConfirm').textContent =
-      n > 0 ? `Adicionar com ${n} extra${n>1?'s':''}` : 'Adicionar ao pedido';
+      partes.length ? 'Adicionar com ' + partes.join(' e ') : 'Adicionar ao pedido';
   }
 
   function moConfirmarExtras(comExtras){
     if(!moExCtx) return;
     const {produto, qty, escolhas} = moExCtx;
-    moPush(produto, qty, "");
+    moPush(produto, qty, "", Array.from(moExCtx.retirar));
     if(comExtras){
       Object.entries(escolhas).forEach(([id, q]) => {
         const e = products.find(x => x.id === id);
@@ -9974,7 +10094,7 @@
 
     const autoFila = moduloAtivo('filaimpressao') && features.filaAuto === 'aceito';
     if(status === 'aceito' && order.status === 'recebido' && (moduloAtivo('autoprint') || autoFila)){
-      setTimeout(() => printComanda(code), 700);
+      setTimeout(() => printComanda(code, 'auto'), 700);
     }
 
     // Baixa de estoque protegida por transação: dois aparelhos marcando

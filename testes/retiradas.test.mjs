@@ -139,3 +139,51 @@ describe('a retirada chega até a chapa', () => {
     assert.ok(!/p\.ponto\.toUpperCase/.test(PAINEL), 'sobrou o ponto montado à mão');
   });
 });
+
+describe('site e painel não podem divergir', () => {
+  const tabela = (fonte, arquivo) => {
+    const bloco = fonte.match(/const INGREDIENTES_PADRAO = \{[\s\S]*?\n  \};/);
+    assert.ok(bloco, 'INGREDIENTES_PADRAO sumiu de ' + arquivo);
+    const obj = {};
+    for(const m of bloco[0].matchAll(/['"]([^'"]+)['"]:\s*\[([^\]]*)\]/g)){
+      obj[m[1]] = m[2].split(',').map(x => x.trim().replace(/^'|'$/g, '')).filter(Boolean);
+    }
+    return obj;
+  };
+
+  test('as duas listas de ingredientes são idênticas', () => {
+    // Divergir aqui é silencioso: o balcão ofereceria tirar uma coisa que o
+    // site não oferece para o mesmo lanche, e ninguém compara dois arquivos
+    // de 130 KB a olho.
+    assert.deepStrictEqual(tabela(PAINEL, 'painel'), tabela(SITE, 'site'));
+  });
+
+  test('o painel define o que usa', () => {
+    // Já aconteceu de uma tela usar função que só existia no outro arquivo:
+    // JavaScript válido, que só quebra na loja.
+    assert.match(PAINEL, /function ingredientesDe\(p\)\{/,
+      'o painel usa ingredientesDe sem definir');
+  });
+});
+
+describe('uma comanda por pedido', () => {
+  const fn = PAINEL.match(/function printComanda\(code, origem\)\{[\s\S]*?\n    const area/)[0];
+
+  test('a impressão automática não repete o mesmo pedido', () => {
+    // Ela dispara de três lugares que não sabem um do outro. Dois caminhos
+    // coincidindo mandavam a mesma comanda duas vezes e a cozinha montava o
+    // lanche duas vezes.
+    assert.match(fn, /if\(automatico && jaImpressos\.has\(code\)\) return;/,
+      'voltou a poder imprimir o mesmo pedido duas vezes sozinho');
+  });
+
+  test('todas as chamadas automáticas se identificam como automáticas', () => {
+    const autos = (PAINEL.match(/printComanda\([^)]*'auto'\)/g) || []).length;
+    assert.ok(autos >= 2, 'alguma impressão automática não se identificou: ' + autos);
+  });
+
+  test('o botão continua reimprimindo, e a segunda via sai marcada', () => {
+    assert.match(PAINEL, /\$\{reimpressao \? '<div class="p-num">2ª VIA<\/div>' : ''\}/,
+      'a segunda via não sai marcada — não dá para distinguir de pedido novo');
+  });
+});
