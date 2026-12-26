@@ -337,10 +337,10 @@ describe('conta do agente de impressão', () => {
 
   test('marca o cupom como impresso', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await ctx.firestore().doc('printQueue/cupom1').set({ status: 'pendente', escpos: 'x' });
+      await ctx.firestore().doc('printQueue/regras-cupom1').set({ status: 'pendente', escpos: 'x' });
     });
     await assertSucceeds(
-      agente().doc('printQueue/cupom1').update({ status: 'impresso' })
+      agente().doc('printQueue/regras-cupom1').update({ status: 'impresso' })
     );
   });
 

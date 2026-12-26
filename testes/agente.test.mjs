@@ -28,8 +28,19 @@ const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = require
 
 let app, db, env;
 let n = 0;
+
+/* Os arquivos de teste rodam em PARALELO contra o mesmo emulador, e durante
+   semanas este foi o unico teste que falhava "as vezes". Nao era corrida no
+   agente: regras.test.mjs gravava printQueue/cupom1 e marcava como 'impresso',
+   este arquivo criava o MESMO id e esperava 'imprimindo'. Quem rodasse so este
+   arquivo via tudo passar, o que fazia a falha parecer fantasma.
+
+   O prefixo por execucao tira a possibilidade de volta a acontecer, em vez de
+   depender de alguem lembrar de nao repetir um nome. */
+const PREFIXO = 'ag-' + Math.random().toString(36).slice(2, 8) + '-';
+
 const novoCupom = async (dados) => {
-  const id = 'cupom' + (++n);
+  const id = PREFIXO + 'cupom' + (++n);
   await setDoc(doc(db, 'printQueue', id), { escpos: 'x', vias: 1, ...dados });
   return id;
 };
