@@ -5298,19 +5298,52 @@
 
   // Data no fuso LOCAL. toISOString() devolve UTC e, como operamos 19h-23h
   // (UTC-3), jogaria todo pedido após as 21h para o dia seguinte.
+  /* O dia da loja, sempre no fuso de Sao Paulo.
+
+     Antes isto usava a hora LOCAL DO APARELHO. Nao era o bug de UTC (esse ja
+     tinha sido corrigido), mas carrega um risco proprio: basta um tablet com
+     fuso errado, ou um celular que pegou o fuso de outro lugar, para aquele
+     aparelho discordar dos outros sobre que dia e hoje.
+
+     Isso nao e cosmetico. A regra do contador em firestore.rules zera a
+     sequencia quando a DATA muda (date != resource.date && count == 1). Um
+     aparelho fora de fuso vira o dia antes dos outros, zera o contador no meio
+     do movimento, e dois pedidos diferentes saem com o MESMO numero -- na
+     cozinha isso e pedido trocado, nao erro de tela.
+
+     Fixando o fuso, todo aparelho concorda com a loja, esteja configurado como
+     estiver. 'en-CA' porque e o formato que ja devolve AAAA-MM-DD. */
+  const FUSO_LOJA = 'America/Sao_Paulo';
+  let _fmtDia = null;
   function localDateStr(d){
     const dt = d ? new Date(d) : new Date();
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth()+1).padStart(2,'0');
-    const day = String(dt.getDate()).padStart(2,'0');
-    return `${y}-${m}-${day}`;
+    try{
+      if(!_fmtDia) _fmtDia = new Intl.DateTimeFormat('en-CA', {
+        timeZone: FUSO_LOJA, year:'numeric', month:'2-digit', day:'2-digit'});
+      return _fmtDia.format(dt);
+    }catch(e){
+      // Aparelho antigo demais para fuso nomeado: melhor a hora dele do que
+      // quebrar a numeracao inteira.
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth()+1).padStart(2,'0');
+      const day = String(dt.getDate()).padStart(2,'0');
+      return `${y}-${m}-${day}`;
+    }
   }
   function todayStr(){ return localDateStr(); }
-  function nextDailyNumber(){
-    const today = todayStr();
-    const todays = orders.filter(o => localDateStr(o.createdAt) === today);
-    return todays.length + 1;
-  }
+  /* ATENCAO: nao volte a contar pedidos locais aqui.
+
+     Esta funcao numerava assim:  orders.filter(...).length + 1  -- ou seja,
+     pelo que ESTA aba tinha carregado. Duas coisas davam errado:
+
+      - dois aparelhos lancando pedido ao mesmo tempo contavam a mesma lista e
+        geravam o MESMO numero;
+      - o site do cliente ja usava o contador atomico do Firestore, entao o
+        pedido do balcao e o do site se sobrepunham o dia inteiro.
+
+     Numero repetido na cozinha e pedido trocado de verdade. Agora os dois
+     caminhos passam pelo mesmo contador, no servidor. */
+  // (a numeracao vive em proximoNumeroDoDia, mais abaixo)
 
   document.getElementById('confirmOrderBtn').addEventListener('click', async () => {
     const name = document.getElementById('ckName').value.trim();
@@ -5323,9 +5356,17 @@
     if(selectedOrderType === 'entrega' && !address){ errEl.textContent = "Informe o endereço de entrega."; return; }
     errEl.textContent = "";
 
+    // Mesma trava que o lancamento de balcao ja tinha: sem ela, dois toques
+    // no "Confirmar pedido" tiram DOIS numeros do contador e gravam dois
+    // pedidos iguais -- a cozinha monta o lanche duas vezes.
+    const btnConf = document.getElementById('confirmOrderBtn');
+    if(btnConf.disabled) return;
+    btnConf.disabled = true; btnConf.textContent = 'Lancando pedido...';
+    try{
     const code = genOrderCode();
+    const dailyNumber = await proximoNumeroDoDia();
     const order = {
-      code, dailyNumber: nextDailyNumber(),
+      code, dailyNumber,
       customerName: name, phone, address, orderType: selectedOrderType, payment, notes,
       items: cart.map(c => ({name:c.name, price:c.price, qty:c.qty})),
       total: cartTotal(),
@@ -5342,6 +5383,12 @@
     document.getElementById('ckAddress').value = "";
     document.getElementById('ckNotes').value = "";
     closeOverlay('checkoutOverlay');
+    }catch(e){
+      registrarFalha('lancar o pedido pelo checkout do painel', e);
+      document.getElementById('checkoutError').textContent = 'Nao foi possivel lancar. Tente de novo.';
+    }finally{
+      btnConf.disabled = false; btnConf.textContent = 'Confirmar pedido';
+    }
 
     lastOrderCode = code;
     document.getElementById('trackCodeInput').value = code;
@@ -9600,7 +9647,7 @@
       const subtotal = moCart.reduce((s,i)=>s+i.price*i.qty,0);
       const fee = moType === 'entrega' ? (Number(storeDeliveryFee)||0) : 0;
       const code = genOrderCode();
-      const dailyNumber = await nextManualNumber();
+      const dailyNumber = await proximoNumeroDoDia();
       const order = {
         code, dailyNumber,
         customerName: name, phone, address, table, orderType: moType,
@@ -9637,7 +9684,8 @@
     btn.textContent = "✅ Lançar pedido";
   });
 
-  async function nextManualNumber(){
+  // Unico lugar que tira numero do dia: balcao e checkout do painel.
+  async function proximoNumeroDoDia(){
     const ref = db.collection('counters').doc('daily');
     const today = todayStr();
     try{
@@ -9846,7 +9894,41 @@
   // nesta sessão do painel — evita contar duas vezes no clique rápido.
   const pedidosComAmostraRegistrada = new Set();
 
+  /* Trava de toque duplo nos botoes de status.
+
+     Os botoes de status aparecem em CINCO listas (Pedidos, Cozinha, Mesas,
+     Caixa, detalhe do pedido), e o mesmo pedido tem botao em mais de uma ao
+     mesmo tempo. Travar so o botao clicado deixaria a porta aberta: dava para
+     tocar "Pronto" numa lista e "Entregue" na outra antes do servidor
+     responder. Por isso a trava e por CODIGO DE PEDIDO, e desativa todos os
+     botoes daquele pedido onde quer que estejam na tela.
+
+     Importa porque setOrderStatus nao e inofensivo repetido: ele aplica
+     brinde de fidelidade e manda imprimir comanda. Dois toques = duas
+     comandas saindo na cozinha. A baixa de estoque ja estava protegida por
+     transacao, essa parte nao dependia daqui. */
+  const statusEmAndamento = new Set();
+
   async function setOrderStatus(code, status){
+    if(statusEmAndamento.has(code)) return;
+    statusEmAndamento.add(code);
+    const botoes = Array.from(document.querySelectorAll('[data-setstatus="' + code + '"]'));
+    botoes.forEach(b => { b.disabled = true; });
+    try{
+      await aplicarStatus(code, status);
+    }catch(e){
+      registrarFalha('mudar o status do pedido', e);
+      showToast('Nao foi possivel atualizar. Tente de novo.');
+    }finally{
+      // Reativa mesmo se a tela ja foi redesenhada no meio: mexer num botao
+      // que saiu do documento nao faz mal, e esquecer de reativar deixaria o
+      // pedido travado ate alguem recarregar a pagina.
+      statusEmAndamento.delete(code);
+      botoes.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  async function aplicarStatus(code, status){
     const order = orders.find(o => o.code === code); if(!order) return;
     const wasDelivered = order.status === 'entregue';
 

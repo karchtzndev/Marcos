@@ -179,9 +179,15 @@ service cloud.firestore {
     }
 
     // ---------- FECHAMENTOS DE CAIXA ----------
+    // CORRIGIDO: fechar o caixa exigia so estar na equipe. O painel esconde o
+    // botao de quem nao tem a permissao, mas esconder botao nao e bloqueio:
+    // qualquer conta ativa podia gravar um fechamento direto na API, inclusive
+    // a conta da impressora, que roda num PC da loja com a senha dentro de um
+    // arquivo. Fechamento forjado bagunca a conferencia do dinheiro do turno.
+    // Agora a regra exige a mesma permissao que o botao exige.
     match /closings/{doc} {
       allow read: if temPermissao('financeiro');
-      allow create: if ehEquipe();
+      allow create: if temPermissao('caixa') || temPermissao('financeiro');
       allow update, delete: if ehGerente();
     }
 

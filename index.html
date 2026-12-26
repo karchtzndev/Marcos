@@ -2767,12 +2767,37 @@
 
   // Data no fuso LOCAL. toISOString() devolve UTC e, como operamos 19h-23h
   // (UTC-3), jogaria todo pedido após as 21h para o dia seguinte.
+  /* O dia da loja, sempre no fuso de Sao Paulo.
+
+     Antes isto usava a hora LOCAL DO APARELHO. Nao era o bug de UTC (esse ja
+     tinha sido corrigido), mas carrega um risco proprio: basta um tablet com
+     fuso errado, ou um celular que pegou o fuso de outro lugar, para aquele
+     aparelho discordar dos outros sobre que dia e hoje.
+
+     Isso nao e cosmetico. A regra do contador em firestore.rules zera a
+     sequencia quando a DATA muda (date != resource.date && count == 1). Um
+     aparelho fora de fuso vira o dia antes dos outros, zera o contador no meio
+     do movimento, e dois pedidos diferentes saem com o MESMO numero -- na
+     cozinha isso e pedido trocado, nao erro de tela.
+
+     Fixando o fuso, todo aparelho concorda com a loja, esteja configurado como
+     estiver. 'en-CA' porque e o formato que ja devolve AAAA-MM-DD. */
+  const FUSO_LOJA = 'America/Sao_Paulo';
+  let _fmtDia = null;
   function localDateStr(d){
     const dt = d ? new Date(d) : new Date();
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth()+1).padStart(2,'0');
-    const day = String(dt.getDate()).padStart(2,'0');
-    return `${y}-${m}-${day}`;
+    try{
+      if(!_fmtDia) _fmtDia = new Intl.DateTimeFormat('en-CA', {
+        timeZone: FUSO_LOJA, year:'numeric', month:'2-digit', day:'2-digit'});
+      return _fmtDia.format(dt);
+    }catch(e){
+      // Aparelho antigo demais para fuso nomeado: melhor a hora dele do que
+      // quebrar a numeracao inteira.
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth()+1).padStart(2,'0');
+      const day = String(dt.getDate()).padStart(2,'0');
+      return `${y}-${m}-${day}`;
+    }
   }
   function todayStr(){ return localDateStr(); }
 

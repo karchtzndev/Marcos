@@ -368,3 +368,37 @@ describe('conta do agente de impressão', () => {
     );
   });
 });
+
+/* ================================================================== */
+describe('fechamento de caixa (Etapa 1, item 6)', () => {
+
+  // O painel esconde o botão de quem não tem a permissão, mas esconder botão
+  // não é bloqueio: a API aceita a gravação do mesmo jeito. Fechamento
+  // forjado bagunça a conferência do dinheiro do turno.
+
+  const fechamento = () => ({
+    closedAt: '2026-12-26T23:00:00.000Z',
+    openedAt: '2026-12-26T18:00:00.000Z',
+    closedBy: 'Fulano',
+    openingAmount: 100, expected: 500, counted: 500, difference: 0,
+    billsPaid: 7, totalCash: 200, totalPix: 300,
+    totalDebit: 0, totalCredit: 0, totalRevenue: 500,
+  });
+
+  test('quem tem caixa fecha', async () => {
+    await assertSucceeds(caixa().doc('closings/2026-12-26_1').set(fechamento()));
+  });
+
+  test('a conta da impressora NÃO fecha o caixa', async () => {
+    // Ela roda num PC da loja com a senha dentro de um arquivo de configuração.
+    await assertFails(agente().doc('closings/2026-12-26_2').set(fechamento()));
+  });
+
+  test('anônimo não fecha o caixa', async () => {
+    await assertFails(anonimo().doc('closings/2026-12-26_3').set(fechamento()));
+  });
+
+  test('o gerente continua fechando', async () => {
+    await assertSucceeds(gerente().doc('closings/2026-12-26_4').set(fechamento()));
+  });
+});
