@@ -445,6 +445,42 @@
   .passo-print b{color:var(--mustard);}
 
   /* ---------- TURBINAR (pedido manual) ---------- */
+  /* ---------- COZINHA: LIDA DE LONGE ---------- */
+  .k-bar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:14px;}
+  .k-filtros{display:flex; gap:8px; flex-wrap:wrap;}
+  .k-filtro{background:transparent; border:2px solid var(--line); color:var(--cream);
+    border-radius:10px; padding:10px 16px; font:inherit; font-size:16px; font-weight:700;
+    cursor:pointer; touch-action:manipulation;}
+  .k-filtro.ativo{background:var(--mustard); border-color:var(--mustard); color:#1a1410;}
+  .k-som{background:var(--tomato); border:none; color:#fff; border-radius:10px;
+    padding:10px 16px; font:inherit; font-size:15px; font-weight:700; cursor:pointer;}
+  .k-som.ligado{background:transparent; border:2px solid var(--green); color:var(--green);}
+  .k-resumo{background:var(--card, rgba(255,255,255,.04)); border:2px solid var(--mustard);
+    border-radius:12px; padding:14px 16px; margin-bottom:14px;}
+  .k-resumo h4{font-family:'Anton',sans-serif; font-size:15px; letter-spacing:1px;
+    color:var(--mustard); margin-bottom:8px; text-transform:uppercase;}
+  .k-resumo .linha{font-size:26px; font-weight:700; line-height:1.35;}
+  .k-prontos{background:rgba(76,175,109,.12); border:2px solid var(--green);
+    border-radius:12px; padding:14px 16px; margin-bottom:14px;}
+  .k-prontos h4{font-family:'Anton',sans-serif; font-size:15px; letter-spacing:1px;
+    color:var(--green); margin-bottom:8px; text-transform:uppercase;}
+  .k-prontos .chips{display:flex; flex-wrap:wrap; gap:10px;}
+  .k-prontos .chip{background:var(--green); color:#10240f; border-radius:10px;
+    padding:10px 16px; font-family:'Anton',sans-serif; font-size:24px; letter-spacing:.5px;}
+  .k-desfazer{background:rgba(240,180,41,.15); border:2px solid var(--mustard);
+    border-radius:12px; padding:12px 16px; margin-bottom:14px; display:flex;
+    align-items:center; justify-content:space-between; gap:12px; font-size:16px;}
+  .k-desfazer button{background:var(--mustard); border:none; color:#1a1410; border-radius:8px;
+    padding:10px 18px; font:inherit; font-size:15px; font-weight:700; cursor:pointer;}
+  .kc-num{font-size:40px !important;}
+  .kc-time{font-size:22px !important; font-weight:700;}
+  .kc-type{font-size:20px !important; font-weight:700;}
+  .kitchen-card .kc-items{font-size:21px; line-height:1.5;}
+  .kitchen-card .kc-items b{font-size:24px;}
+  .kitchen-card .kc-addons{font-size:18px;}
+  .kc-btn{font-size:20px !important; padding:18px !important;}
+  .kc-notes{font-size:18px !important;}
+
   .tirar-lista{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px;}
   .tirar-chip{background:transparent; border:1.5px solid var(--line); color:var(--cream);
     border-radius:99px; padding:9px 15px; font:inherit; font-size:14px; cursor:pointer;
@@ -1623,6 +1659,18 @@
 
         <!-- COZINHA TAB -->
         <div id="atabCozinha" style="display:none;">
+          <div class="k-bar">
+            <div class="k-filtros">
+              <button type="button" class="k-filtro ativo" data-kfiltro="tudo">Tudo</button>
+              <button type="button" class="k-filtro" data-kfiltro="chapa">🔥 Chapa</button>
+              <button type="button" class="k-filtro" data-kfiltro="fritadeira">🍟 Fritadeira</button>
+              <button type="button" class="k-filtro" data-kfiltro="montagem">🥤 Montagem</button>
+            </div>
+            <button type="button" class="k-som" id="kSomBtn">🔔 Ativar som</button>
+          </div>
+          <div id="kResumo"></div>
+          <div id="kProntos"></div>
+          <div id="kDesfazer"></div>
           <div class="kitchen-grid" id="kitchenGrid"><div class="loading-row">Carregando...</div></div>
         </div>
 
@@ -2417,11 +2465,20 @@
             </div>
           </div>
           <div class="admin-list">
+            <h3>⏲️ Alerta de atraso na cozinha</h3>
+            <p style="font-size:13px; color:rgba(242,233,218,0.6); margin-bottom:14px;">
+              O cartão do pedido muda de cor na tela da Cozinha conforme o tempo desde que o pedido entrou.</p>
+            <div class="form-grid">
+              <div class="field"><label>Fica amarelo depois de (min)</label><input type="number" id="lojaCozAmarelo" min="1" max="120" placeholder="10"></div>
+              <div class="field"><label>Fica vermelho depois de (min)</label><input type="number" id="lojaCozVermelho" min="2" max="180" placeholder="20"></div>
+            </div>
+          </div>
+          <div class="admin-list">
             <h3>🪑 QR Code das mesas</h3>
             <p style="font-size:13px; color:rgba(242,233,218,0.6); margin-bottom:14px;">Gera um QR pra cada mesa. O cliente escaneia e o número da mesa já vem preenchido — acaba o risco de pedido ir pra mesa errada.</p>
             <div class="form-grid">
               <div class="field"><label>Quantidade de mesas</label><input type="number" id="qrCount" value="10" min="1" max="60"></div>
-              <div class="field"><label>Endereço do site</label><input type="text" id="qrBaseUrl" placeholder="https://seusite.vercel.app"></div>
+              <div class="field"><label>Endereço do site</label><input type="text" id="qrBaseUrl" placeholder="https://www.markinchefsb.com.br"></div>
               <div class="field"><label>Cor do QR (PNG transparente)</label>
                 <select id="qrColor">
                   <option value="#000000">⬛ Preto — para arte de fundo claro</option>
@@ -3686,6 +3743,7 @@
     const onData = (snap) => {
       orders = snap.docs.map(d => d.data());
       checkForNewOrders();
+      avisarProntoNaCozinha();
       scheduleRender();
     };
 
@@ -4736,6 +4794,13 @@
         isOpen: aberta,
         manualOverride: moduloAtivo('horario') ? {esperado: deveria, em: new Date().toISOString()} : null
       }, {merge:true});
+      /* O alerta de atraso vive em features, com os outros ajustes de modulo.
+         Amarelo maior que vermelho faria o cartao nunca ficar vermelho, entao
+         o menor sempre manda no amarelo. */
+      const amarelo = Math.max(1, parseInt(document.getElementById('lojaCozAmarelo').value) || 10);
+      const vermelho = Math.max(amarelo + 1, parseInt(document.getElementById('lojaCozVermelho').value) || 20);
+      await db.collection('store').doc('features').set(
+        {cozinhaAmarelo: amarelo, cozinhaVermelho: vermelho}, {merge:true});
       showToast(aberta ? '🔓 Loja aberta' : '🔒 Loja fechada');
       if(moduloAtivo('horario') && aberta !== deveria){
         showToast('O automático respeita sua decisão até o próximo horário');
@@ -4776,8 +4841,16 @@
       document.getElementById('lojaCnpj').value = info.cnpj || "";
       document.getElementById('lojaIe').value = info.ie || "";
       document.getElementById('lojaPrepTime').value = info.prepTime || 25;
+      document.getElementById('lojaCozAmarelo').value = Number(features.cozinhaAmarelo) || 10;
+      document.getElementById('lojaCozVermelho').value = Number(features.cozinhaVermelho) || 20;
       document.getElementById('lojaDeliveryTime').value = info.deliveryTime || 20;
-      if(!document.getElementById('qrBaseUrl').value) document.getElementById('qrBaseUrl').value = window.location.origin;
+      // Endereco oficial da loja, nao o da Vercel: o QR impresso fica anos na
+      // mesa, e um link que depende de alias pode mudar.
+      if(!document.getElementById('qrBaseUrl').value){
+        const oficial = /markinchefsb\.com\.br$/.test(location.hostname)
+          ? location.origin : 'https://www.markinchefsb.com.br';
+        document.getElementById('qrBaseUrl').value = oficial;
+      }
       const tv = document.getElementById('tvUrl');
       if(tv && !tv.value) tv.value = window.location.origin + "/chamada/";
       storeInfo = info;
@@ -9456,22 +9529,237 @@
   }
 
   /* ---------------- MODO COZINHA ---------------- */
+  /* ================= A TELA DA COZINHA =================
+     Quem le esta tela esta a dois metros dela, de mao suja, com pressa. Por
+     isso tudo aqui e grande, o pedido mais antigo vem primeiro e cada cartao
+     tem UM botao: o proximo passo, nunca uma lista de opcoes.
+
+     Ela mostra o pedido desde RECEBIDO, nao so os ja aceitos. Com a casa
+     cheia, obrigar alguem a ir na aba Pedidos aceitar um por um e o passo que
+     some no movimento -- e o pedido fica parado sem ninguem perceber. */
+
+  let kitchenFiltro = 'tudo';
+
+  /* ---------- DESFAZER ----------
+     Botao grande e mao com pressa combinam em toque errado. Voltar pela lista
+     de status existe, mas exige sair da cozinha e achar o pedido -- no
+     movimento ninguem faz, e o pedido segue adiantado. Oito segundos de
+     desfazer resolvem na hora, onde o erro aconteceu. */
+  const SEGUNDOS_DESFAZER = 8;
+  let ultimaMudanca = null;   // {code, de, para, expira}
+  let timerDesfazer = null;
+
+  function mudarStatusComDesfazer(code, para, de){
+    ultimaMudanca = de ? {code, de, para, expira: Date.now() + SEGUNDOS_DESFAZER * 1000} : null;
+    setOrderStatus(code, para);
+    renderBarraDesfazer();
+    clearTimeout(timerDesfazer);
+    timerDesfazer = setTimeout(() => { ultimaMudanca = null; renderBarraDesfazer(); },
+                               SEGUNDOS_DESFAZER * 1000);
+  }
+
+  function renderBarraDesfazer(){
+    const box = document.getElementById('kDesfazer');
+    if(!box) return;
+    if(!ultimaMudanca || Date.now() > ultimaMudanca.expira){ box.innerHTML = ''; return; }
+    const o = orders.find(x => x.code === ultimaMudanca.code);
+    const num = o ? ('#' + (o.dailyNumber || '?')) : ultimaMudanca.code;
+    box.innerHTML = `<div class="k-desfazer">
+        <span>${escapeHtml(num)} → <b>${escapeHtml(statusInfo(ultimaMudanca.para).label)}</b></span>
+        <button type="button" id="kDesfazerBtn">↩ Desfazer</button>
+      </div>`;
+    document.getElementById('kDesfazerBtn').addEventListener('click', () => {
+      const alvo = ultimaMudanca;
+      ultimaMudanca = null;
+      clearTimeout(timerDesfazer);
+      // Volta ao status anterior pelo mesmo caminho de sempre, com a mesma
+      // trava de toque duplo.
+      setOrderStatus(alvo.code, alvo.de);
+      renderBarraDesfazer();
+    });
+  }
+
+  /* ---------- SOM DE PRONTO E TELA ACESA ----------
+     O painel JA tem som de pedido novo (playNewOrderSound, com vibracao) e ja
+     desbloqueia o audio no primeiro toque. Nao duplico nada disso: o que
+     faltava era o aviso de PRONTO, manter a tela acesa, e um botao que diga
+     em que estado o som esta -- sem ele a cozinha acha que esta ligado e
+     perde pedido em silencio. */
+  let wakeLock = null;
+  let statusConhecidos = {};
+
+  function apitarPronto(){
+    if(!soundEnabled) return;
+    initAudio();
+    if(!audioCtx) return;
+    try{
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 660;            // mais grave que o de pedido novo,
+      gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);   // para a cozinha
+      gain.gain.exponentialRampToValueAtTime(0.3, audioCtx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.4);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.42);
+    }catch(e){ /* som nunca pode derrubar a tela da cozinha */ }
+  }
+
+  async function manterTelaAcesa(){
+    try{
+      if('wakeLock' in navigator && !wakeLock){
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    }catch(e){ /* nem todo aparelho permite; nao e erro de tela */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    // O bloqueio cai sozinho quando a aba sai da frente; sem repedir, a tela
+    // da cozinha apaga depois da primeira troca de aba.
+    if(document.visibilityState === 'visible' && soundEnabled) manterTelaAcesa();
+  });
+
+  const btnSom = document.getElementById('kSomBtn');
+  function pintarBotaoSom(){
+    if(!btnSom) return;
+    btnSom.textContent = soundEnabled ? '🔔 Som ligado · tela acesa' : '🔇 Som desligado';
+    btnSom.classList.toggle('ligado', soundEnabled);
+  }
+  if(btnSom) btnSom.addEventListener('click', async () => {
+    soundEnabled = !soundEnabled;
+    if(soundEnabled){
+      initAudio();
+      apitarPronto();          // prova audivel de que ligou
+      manterTelaAcesa();
+    }else{
+      try{ if(wakeLock){ await wakeLock.release(); wakeLock = null; } }catch(e){}
+    }
+    pintarBotaoSom();
+  });
+  pintarBotaoSom();
+
+  /* Avisa quando um pedido fica PRONTO. A primeira passada so memoriza o que
+     ja existia: sem isso, abrir a tela com pedidos prontos na fila dispararia
+     um apito para cada um de uma vez. */
+  function avisarProntoNaCozinha(){
+    const agora = {};
+    let ficouPronto = false;
+    orders.forEach(o => {
+      agora[o.code] = o.status;
+      if(statusConhecidos[o.code] && statusConhecidos[o.code] !== 'caminho' && o.status === 'caminho') ficouPronto = true;
+    });
+    const primeiraVez = Object.keys(statusConhecidos).length === 0;
+    statusConhecidos = agora;
+    if(ficouPronto && !primeiraVez) apitarPronto();
+  }
+
+
+  const limiteAmarelo = () => Number(features.cozinhaAmarelo) || 10;
+  const limiteVermelho = () => Number(features.cozinhaVermelho) || 20;
+
+  /* Em que estacao da cozinha o item e feito.
+     Usa tipo/quantidade de carnes do produto, que e editavel no painel --
+     assim um lanche novo entra na conta da chapa sem mexer em codigo. */
+  function estacaoDoItem(item){
+    const p = products.find(x => x.name === item.name);
+    if(p && Number(p.carneQtd) > 0) return 'chapa';
+    if(p && p.cat === 'burguers') return 'chapa';
+    if(p && p.cat === 'entradas') return 'fritadeira';
+    if(!p && /burguer|burger|lanche/i.test(item.name || '')) return 'chapa';
+    if(!p && /batata|croqueta|dadinho|frit/i.test(item.name || '')) return 'fritadeira';
+    return 'montagem';
+  }
+
+  function itensDaEstacao(o, estacao){
+    if(estacao === 'tudo') return o.items;
+    return o.items.filter(i => estacaoDoItem(i) === estacao);
+  }
+
+  /* "5 carnes bovinas, 2 porcoes de batata" -- o que a chapa precisa saber
+     de uma vez, em vez de somar de cabeca lendo seis cartoes.
+     O adicional de hamburguer entra na conta: ele tambem ocupa a chapa, e
+     esquecer dele e o que faz faltar carne no meio do movimento. */
+  function resumoDaEstacao(pedidos, estacao){
+    if(estacao === 'chapa'){
+      const porTipo = {};
+      pedidos.forEach(o => o.items.forEach(i => {
+        const p = products.find(x => x.name === i.name);
+        const qtdCarne = p ? Number(p.carneQtd) || 0 : (estacaoDoItem(i) === 'chapa' ? 1 : 0);
+        if(qtdCarne <= 0) return;
+        const tipo = (p && p.carneTipo) ? p.carneTipo : 'bovina';
+        porTipo[tipo] = (porTipo[tipo] || 0) + qtdCarne * (Number(i.qty) || 0);
+      }));
+      return Object.entries(porTipo)
+        .sort((a,b) => b[1] - a[1])
+        .map(([tipo, n]) => n + ' carne' + (n > 1 ? 's' : '') + ' ' + (tipo === 'frango' ? 'de frango' : tipo));
+    }
+    const porNome = {};
+    pedidos.forEach(o => o.items.forEach(i => {
+      if(estacaoDoItem(i) !== estacao) return;
+      porNome[i.name] = (porNome[i.name] || 0) + (Number(i.qty) || 0);
+    }));
+    return Object.entries(porNome)
+      .sort((a,b) => b[1] - a[1])
+      .map(([nome, n]) => n + 'x ' + nome);
+  }
+
+  function renderResumoCozinha(ativos){
+    const box = document.getElementById('kResumo');
+    if(!box) return;
+    if(kitchenFiltro !== 'chapa' && kitchenFiltro !== 'fritadeira'){ box.innerHTML = ''; return; }
+    const linhas = resumoDaEstacao(ativos, kitchenFiltro);
+    if(linhas.length === 0){ box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="k-resumo">
+        <h4>${kitchenFiltro === 'chapa' ? '🔥 Na chapa agora' : '🍟 Na fritadeira agora'}</h4>
+        <div class="linha">${escapeHtml(linhas.join(' · '))}</div>
+      </div>`;
+  }
+
+  /* Prontos para levar: so numero e mesa. O garcom olha de passagem, e
+     qualquer coisa a mais nesta lista e ruido. */
+  function renderProntosParaLevar(){
+    const box = document.getElementById('kProntos');
+    if(!box) return;
+    const prontos = orders
+      .filter(o => o.status === 'caminho' && o.orderType === 'mesa')
+      .sort((a,b) => new Date(a.createdAt) - new Date(b.createdAt));
+    if(prontos.length === 0){ box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="k-prontos">
+        <h4>✅ Prontos para levar</h4>
+        <div class="chips">${prontos.map(o =>
+          `<span class="chip">#${o.dailyNumber || '?'} · MESA ${escapeHtml(mesaSegura(o.table))}</span>`).join('')}</div>
+      </div>`;
+  }
+
   function renderKitchen(){
     const box = document.getElementById('kitchenGrid');
-    // A cozinha só vê o que JÁ FOI ACEITO na aba Pedidos.
-    // Pedido novo (recebido) fica aguardando aceite lá, não polui a chapa.
-    const active = orders
-      .filter(o => ['aceito','preparo'].includes(o.status))
+    if(!box) return;
+
+    const ativos = orders
+      .filter(o => ['recebido','aceito','preparo'].includes(o.status))
       .sort((a,b) => new Date(a.createdAt) - new Date(b.createdAt));
-    if(active.length === 0){
-      box.innerHTML = '<div class="loading-row" style="grid-column:1/-1;">Nenhum pedido aceito na fila. 🎉<br><small style="opacity:0.6;">Pedidos novos aparecem aqui depois de aceitos na aba 📋 Pedidos.</small></div>';
+
+    renderResumoCozinha(ativos);
+    renderProntosParaLevar();
+    renderBarraDesfazer();
+
+    const visiveis = kitchenFiltro === 'tudo'
+      ? ativos
+      : ativos.filter(o => itensDaEstacao(o, kitchenFiltro).length > 0);
+
+    if(visiveis.length === 0){
+      box.innerHTML = `<div class="loading-row" style="grid-column:1/-1; font-size:20px;">${
+        ativos.length === 0
+          ? 'Nenhum pedido na fila. 🎉'
+          : 'Nenhum pedido nesta estação agora.'}</div>`;
       return;
     }
-    box.innerHTML = active.map(o => {
+
+    box.innerHTML = visiveis.map(o => {
       const mins = Math.floor((Date.now() - new Date(o.createdAt)) / 60000);
-      const urgency = mins >= 25 ? 'late' : mins >= 15 ? 'warn' : '';
-      const next = o.status === 'aceito' ? 'preparo' : 'caminho';
-      const nextLabel = o.status === 'aceito' ? '▶️ INICIAR PREPARO' : '✅ PRONTO';
+      const urgency = mins >= limiteVermelho() ? 'late' : mins >= limiteAmarelo() ? 'warn' : '';
+      const acao = nextAction(o.status);
+      const itens = itensDaEstacao(o, kitchenFiltro);
       return `
       <div class="kitchen-card ${urgency}">
         <div class="kc-head">
@@ -9481,32 +9769,42 @@
         <div class="kc-type">${o.orderType === 'mesa' ? '🪑 MESA ' + mesaSegura(o.table) : o.orderType === 'entrega' ? '🛵 ENTREGA' : '🏠 BALCÃO'}</div>
         <ul class="kc-items">
           ${(() => {
-            const principais = o.items.filter(i => !i.forItem);
+            const principais = itens.filter(i => !i.forItem);
             const addons = o.items.filter(i => i.forItem);
             let h = '';
             principais.forEach(p => {
               h += `<li${p.premio ? ' class="kc-premio"' : ''}><b>${p.qty}x</b> ${escapeHtml(p.name)}`;
-              // Quem está na chapa lê esta tela de longe: o ponto vai em
-              // destaque, não escondido no meio dos adicionais.
+              // Quem esta na chapa le de longe: a retirada vai em destaque,
+              // nao escondida no meio dos adicionais.
               const tirou = textoRetiradas(p);
               if(tirou) h += ` <em style="color:var(--tomato); font-weight:700;">· ${escapeHtml(tirou)}</em>`;
               const meus = addons.filter(a => a.forItem === p.name);
               if(meus.length) h += `<ul class="kc-addons">${meus.map(a => `<li>+ ${a.qty}x ${escapeHtml(a.name)}</li>`).join('')}</ul>`;
               h += `</li>`;
             });
-            addons.filter(a => !principais.some(p => p.name === a.forItem))
-                  .forEach(a => { h += `<li><b>${a.qty}x</b> ${escapeHtml(a.name)}${a.forItem ? `<em> (no ${escapeHtml(a.forItem)})</em>` : ''}</li>`; });
+            itens.filter(a => a.forItem && !principais.some(p => p.name === a.forItem))
+                 .forEach(a => { h += `<li><b>${a.qty}x</b> ${escapeHtml(a.name)}${a.forItem ? `<em> (no ${escapeHtml(a.forItem)})</em>` : ''}</li>`; });
             return h;
           })()}
         </ul>
         ${o.notes ? `<div class="kc-notes">📝 ${escapeHtml(o.notes)}</div>` : ''}
-        <button class="kc-btn" data-kitchen="${o.code}" data-next="${next}">${nextLabel}</button>
+        ${acao ? `<button class="kc-btn" data-kitchen="${o.code}" data-next="${acao.to}">${acao.label}</button>` : ''}
         ${podeChamarTv() ? `<button class="call-btn" data-call="${o.code}" style="width:100%; margin-top:8px;">📢 Chamar na TV</button>` : ''}
       </div>`;
     }).join('');
-    box.querySelectorAll('[data-kitchen]').forEach(b => b.addEventListener('click', () => setOrderStatus(b.dataset.kitchen, b.dataset.next)));
+    box.querySelectorAll('[data-kitchen]').forEach(b => b.addEventListener('click', () => {
+      const pedido = orders.find(x => x.code === b.dataset.kitchen);
+      mudarStatusComDesfazer(b.dataset.kitchen, b.dataset.next, pedido ? pedido.status : null);
+    }));
     box.querySelectorAll('[data-call]').forEach(b => b.addEventListener('click', () => chamarPedido(b.dataset.call)));
   }
+
+  document.querySelectorAll('[data-kfiltro]').forEach(b => b.addEventListener('click', () => {
+    kitchenFiltro = b.dataset.kfiltro;
+    document.querySelectorAll('[data-kfiltro]').forEach(x => x.classList.toggle('ativo', x === b));
+    renderKitchen();
+  }));
+
   // atualiza os minutos a cada 30s
   setInterval(() => {
     if(document.getElementById('atabCozinha') && document.getElementById('atabCozinha').style.display === 'block') renderKitchen();
