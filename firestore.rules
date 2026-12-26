@@ -366,9 +366,16 @@ service cloud.firestore {
     }
 
     // ---------- CHAMADAS NA TV ----------
+    // A TV da janela roda SEM LOGIN, entao esta colecao e lida por qualquer
+    // um -- inclusive listada inteira. Ela guardava o nome do cliente e o de
+    // quem atendeu: a lista de nomes da loja estava aberta na internet.
+    // O hasOnly abaixo e o que impede o nome de voltar por descuido numa
+    // alteracao futura, em vez de depender de alguem lembrar.
     match /calls/{doc} {
       allow read: if true;
-      allow create: if ehEquipe();
+      allow create: if ehEquipe()
+                    && request.resource.data.keys()
+                         .hasOnly(['code','dailyNumber','orderType','table','calledAt']);
       allow update, delete: if ehGerente();
     }
 

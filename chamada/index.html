@@ -404,7 +404,6 @@
       <div class="call-card">
         <div class="call-label">Pedido pronto</div>
         <div class="call-number">${c.dailyNumber || '–'}</div>
-        <div class="call-name">${escapeHtml(c.customerName || '')}</div>
         <div class="call-type ${tipo.cls}">${tipo.txt}</div>
       </div>`;
 
@@ -462,7 +461,6 @@
       <div class="hist-item ${i===0?'recent':''}">
         <div class="hist-num">${c.dailyNumber || '–'}</div>
         <div class="hist-info">
-          <strong>${escapeHtml(c.customerName || '')}</strong>
           <span>${tipo.txt} · ${hora}</span>
         </div>
       </div>`;

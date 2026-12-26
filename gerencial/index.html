@@ -9845,14 +9845,21 @@
     const o = orders.find(x => x.code === code); if(!o) return;
     try{
       // documento novo a cada chamada: permite chamar o mesmo pedido de novo
+      /* A TV fica na janela e a colecao 'calls' e lida SEM LOGIN -- e o unico
+         jeito da tela funcionar sem conta. Entao tudo que entra aqui e
+         publico: qualquer pessoa na internet podia listar a colecao inteira e
+         levar o nome de todo cliente que ja foi chamado, com numero do pedido,
+         mesa e quem atendeu.
+
+         Agora so vai o que a TV precisa mostrar: numero, tipo e mesa.
+         'calledBy' nem era lido em lugar nenhum -- gravava o nome do
+         funcionario de graca. */
       await comLimite(db.collection('calls').add({
         code: o.code,
         dailyNumber: o.dailyNumber || null,
-        customerName: o.customerName || '',
         orderType: o.orderType || '',
         table: o.table || '',
-        calledAt: new Date().toISOString(),
-        calledBy: currentEmployee ? currentEmployee.name : ''
+        calledAt: new Date().toISOString()
       }), 5000, 'chamar na TV');
       // Mostra sucesso mesmo se ainda estiver sincronizando: o Firestore
       // garante a entrega. Antes um alerta falso fazia a equipe tocar de

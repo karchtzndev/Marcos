@@ -402,3 +402,44 @@ describe('fechamento de caixa (Etapa 1, item 6)', () => {
     await assertSucceeds(gerente().doc('closings/2026-12-26_4').set(fechamento()));
   });
 });
+
+/* ================================================================== */
+describe('a TV da janela não entrega dado de cliente', () => {
+
+  // /chamada roda SEM LOGIN, então 'calls' é lida — e listada — por qualquer
+  // um na internet. Ela guardava customerName e calledBy: a lista de nomes
+  // da loja estava aberta, com número do pedido, mesa e quem atendeu.
+
+  const chamada = (extra = {}) => Object.assign({
+    code: 'MK-ABCDE',
+    dailyNumber: 42,
+    orderType: 'mesa',
+    table: '4',
+    calledAt: '2026-12-26T21:00:00.000Z',
+  }, extra);
+
+  test('a equipe chama normalmente', async () => {
+    await assertSucceeds(caixa().collection('calls').add(chamada()));
+  });
+
+  test('a TV consegue ler sem login — é como ela funciona', async () => {
+    await assertSucceeds(anonimo().collection('calls').get());
+  });
+
+  test('o nome do cliente NÃO pode voltar para a chamada', async () => {
+    await assertFails(caixa().collection('calls').add(chamada({ customerName: 'João da Silva' })));
+  });
+
+  test('o nome de quem atendeu também não', async () => {
+    await assertFails(caixa().collection('calls').add(chamada({ calledBy: 'Ana' })));
+  });
+
+  test('telefone e endereço muito menos', async () => {
+    await assertFails(caixa().collection('calls').add(chamada({ phone: '11999990000' })));
+    await assertFails(caixa().collection('calls').add(chamada({ address: 'Rua X, 10' })));
+  });
+
+  test('anônimo não cria chamada', async () => {
+    await assertFails(anonimo().collection('calls').add(chamada()));
+  });
+});
