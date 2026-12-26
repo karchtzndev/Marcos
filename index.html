@@ -824,6 +824,14 @@
   .ck-tot-row.final span:last-child{font-family:'Anton',sans-serif; font-size:22px; color:var(--mustard);}
   .ck-free{color:var(--green); font-weight:700;}
 
+  /* ---------- TIRAR INGREDIENTE ---------- */
+  .tirar-lista{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px;}
+  .tirar-chip{background:transparent; border:1.5px solid var(--line); color:var(--cream);
+    border-radius:99px; padding:9px 15px; font:inherit; font-size:14px; cursor:pointer;
+    transition:.15s; -webkit-tap-highlight-color:transparent; touch-action:manipulation;}
+  .tirar-chip.on{background:var(--tomato); border-color:var(--tomato); color:#fff; font-weight:700;}
+  .ci-retirar{color:var(--tomato); font-weight:700; font-size:12px; letter-spacing:.3px;}
+
   /* ---------- TURBINAR O LANCHE ---------- */
   .extras-head{display:flex; align-items:center; gap:14px; padding-bottom:16px; margin-bottom:16px; border-bottom:1px solid var(--line);}
   .extras-icon{width:56px; height:56px; border-radius:14px; background:rgba(229,118,46,0.15); display:flex; align-items:center; justify-content:center; font-size:26px; flex-shrink:0; overflow:hidden;}
@@ -1210,7 +1218,7 @@
           <option value="pix">Pix</option>
         </select>
       </div>
-      <div class="field"><label>Observações (opcional)</label><textarea id="ckNotes" placeholder="Ex: sem cebola, ponto da carne, troco para R$ 50..."></textarea></div>
+      <div class="field"><label>Observações (opcional)</label><textarea id="ckNotes" placeholder="Ex: troco para R$ 50, interfone quebrado..."></textarea></div>
       <div class="error-msg" id="checkoutError"></div>
       <button class="btn-primary" id="confirmOrderBtn" style="width:100%;">Confirmar pedido</button>
     </div>
@@ -1243,8 +1251,14 @@
           <span id="extrasBasePrice"></span>
         </div>
       </div>
-      <p class="extras-hint">Toque no + pra incluir. Se não quiser nada, é só seguir sem extras.</p>
-      <div id="extrasList"></div>
+      <div id="tirarBox" style="display:none;">
+        <p class="extras-hint">Quer tirar alguma coisa? Não muda o preço.</p>
+        <div id="tirarList" class="tirar-lista"></div>
+      </div>
+      <div id="extrasBox">
+        <p class="extras-hint">Toque no + pra incluir. Se não quiser nada, é só seguir sem extras.</p>
+        <div id="extrasList"></div>
+      </div>
       <div class="extras-total">
         <span>Total do lanche</span>
         <strong id="extrasTotal">R$ 0,00</strong>
@@ -2018,10 +2032,15 @@
     const p = products.find(x => x.id === productId); if(!p) return;
 
     // LANCHE: pergunta se quer turbinar, só na primeira unidade
-    if(aceitaAdicionais(p)){
+    /* O Classic Burguer nao aceita adicional nenhum, mas PODE tirar o cheddar.
+       Antes a janela so abria para quem aceitava adicional, entao ele nunca
+       mostraria o botao de tirar. Agora abre para os dois casos, e a janela
+       esconde a parte que nao se aplica. */
+    const podeTirar = ingredientesDe(p).length > 0;
+    if(aceitaAdicionais(p) || podeTirar){
       const jaTem = cart.some(c => c.productId === p.id);
-      const extras = adicionaisDisponiveis();
-      if(!jaTem && extras.length > 0){
+      const extras = aceitaAdicionais(p) ? adicionaisDisponiveis() : [];
+      if(!jaTem && (extras.length > 0 || podeTirar)){
         openExtrasPicker(p, extras);
         return;
       }
@@ -2044,10 +2063,10 @@
   }
 
   /* ---------- TURBINAR O LANCHE ---------- */
-  let extrasCtx = null; // {produto, escolhas:{idAdicional:qtd}}
+  let extrasCtx = null; // {produto, escolhas:{idAdicional:qtd}, retirar:Set}
 
   function openExtrasPicker(produto, extras){
-    extrasCtx = {produto, escolhas: {}};
+    extrasCtx = {produto, escolhas: {}, retirar: new Set()};
     rastrear('ViewContent', {
       value: produto.price,
       itens: [{id: produto.id, nome: produto.name, price: produto.price, qty: 1}]
@@ -2057,6 +2076,26 @@
     const ico = document.getElementById('extrasIcon');
     ico.innerHTML = produto.photo ? `<img src="${produto.photo}" alt="">` : (produto.icon || '🍔');
 
+    /* Tirar ingrediente vem ANTES dos extras: e a pergunta mais comum do
+       balcao ("sem cebola") e nao custa nada. Quem nao quer mexer em nada
+       segue com um toque so, no botao de baixo. */
+    const tirar = ingredientesDe(produto);
+    const boxTirar = document.getElementById('tirarBox');
+    boxTirar.style.display = tirar.length ? 'block' : 'none';
+    document.getElementById('tirarList').innerHTML = tirar.map(ing => `
+      <button type="button" class="tirar-chip" data-tirar="${escapeHtml(ing)}">
+        Sem ${escapeHtml(ing)}
+      </button>`).join('');
+    document.querySelectorAll('[data-tirar]').forEach(b => b.addEventListener('click', () => {
+      const ing = b.dataset.tirar;
+      if(extrasCtx.retirar.has(ing)) extrasCtx.retirar.delete(ing);
+      else extrasCtx.retirar.add(ing);
+      b.classList.toggle('on', extrasCtx.retirar.has(ing));
+      updateExtrasTotal();
+    }));
+
+    // Lanche que nao aceita adicional (Classic Burguer) mostra so as retiradas.
+    document.getElementById('extrasBox').style.display = extras.length ? 'block' : 'none';
     document.getElementById('extrasList').innerHTML = extras.map(e => `
       <div class="extra-row" data-exrow="${e.id}">
         <span class="ex-ico">${e.icon || '➕'}</span>
@@ -2095,14 +2134,21 @@
     });
     document.getElementById('extrasTotal').textContent = money(total);
     const n = Object.values(extrasCtx.escolhas).reduce((s,q) => s+q, 0);
+    const t = extrasCtx.retirar.size;
+    const partes = [];
+    if(n) partes.push(n + ' extra' + (n>1?'s':''));
+    if(t) partes.push(t + ' retirada' + (t>1?'s':''));
     document.getElementById('extrasConfirm').textContent =
-      n > 0 ? `Adicionar com ${n} extra${n>1?'s':''}` : "Adicionar ao carrinho";
+      partes.length ? 'Adicionar com ' + partes.join(' e ') : "Adicionar ao carrinho";
   }
 
   function confirmarExtras(comExtras){
     if(!extrasCtx) return;
     const {produto, escolhas} = extrasCtx;
-    pushToCart(produto, "", true);
+    // As retiradas valem sempre, inclusive em "Continuar sem extras": quem
+    // tocou "Sem cebola" e depois seguiu sem extras quer o lanche sem cebola.
+    const tira = Array.from(extrasCtx.retirar);
+    pushToCart(produto, "", true, tira);
     if(comExtras){
       Object.entries(escolhas).forEach(([id, qtd]) => {
         const e = products.find(x => x.id === id);
@@ -2111,7 +2157,11 @@
       });
     }
     const n = comExtras ? Object.values(escolhas).reduce((s,q)=>s+q,0) : 0;
-    showToast(produto.name + (n > 0 ? ` + ${n} extra${n>1?'s':''} ✓` : " adicionado ✓"));
+    const aviso = textoRetiradas(tira);
+    showToast(produto.name
+      + (n > 0 ? ` + ${n} extra${n>1?'s':''}` : '')
+      + (aviso ? ' (' + aviso + ')' : '')
+      + ' ✓');
     closeOverlay('extrasOverlay');
     extrasCtx = null;
   }
@@ -2119,37 +2169,67 @@
   document.getElementById('extrasConfirm').addEventListener('click', () => confirmarExtras(true));
   document.getElementById('extrasSkip').addEventListener('click', () => confirmarExtras(false));
 
-  /* ---------- PONTO DA CARNE ----------
-     Vale para todo hambúrguer. Sai preselecionado em "Ao ponto", que é o
-     pedido mais comum: deixar em branco faria a cozinha ter que adivinhar, e
-     obrigar a escolher põe um passo a mais entre o cliente e o pedido.
+  /* ---------- O QUE TIRAR DO LANCHE ----------
+     Substitui o ponto da carne, que saiu do sistema: a carne e moida na casa
+     e sai sempre bem passada, num padrao unico.
 
-     Dois lanches iguais com pontos diferentes precisam ser DUAS linhas no
-     carrinho — por isso o ponto entra na chave que junta item repetido. Sem
-     isso, pedir um mal passado e um bem passado viraria "2x" de um ponto só,
-     e um dos dois sairia errado da chapa. */
-  const PONTOS = ['Mal passado', 'Ao ponto', 'Bem passado'];
-  const PONTO_PADRAO = 'Ao ponto';
+     A lista de ingredientes fica GRAVADA no produto (campo "ingredientes"),
+     editavel no painel. Produto sem lista nao mostra botao nenhum -- e por
+     isso que bebida e porcao seguem com um toque so.
 
-  function pedePonto(p){
-    // Ligado em Módulos, no painel. Vale para TODO hambúrguer.
-    if(features.pontoCarne !== true) return false;
-    return p && p.cat === 'burguers';
+     Nao derivamos da descricao em texto, que foi a primeira tentativa: ela
+     dizia "ovo" no Prime Chicken porque "provolone" contem "ovo", e nao dizia
+     se o Big Chef e bovino. Lista explicita ou nada.
+
+     INGREDIENTES_PADRAO e a lista que a loja passou, usada enquanto o produto
+     ainda nao tem a dele gravada. Assim os botoes funcionam desde o primeiro
+     dia sem ninguem digitar 60 ingredientes, e o que for salvo no painel
+     manda. Produto fora desta lista e sem lista propria: nenhum botao. */
+  const INGREDIENTES_PADRAO = {
+    'bugue do papai':  ['cheddar','bacon','picles','molho defumado','tare'],
+    'prime chicken':   ['provolone','alface','tomate','molho especial'],
+    'big chef':        ['queijo','alface','cebola','picles','molho especial'],
+    'classic onion':   ['cheddar','cebola caramelizada'],
+    "chef's burguer":  ['cheddar','geleia de bacon','cebola crispy','molho jalapeno'],
+    'retro burguer':   ['cheddar','picles','cebola','ketchup','maionese','mostarda'],
+    'salad bacon':     ['cheddar','bacon','alface','tomate','molho especial'],
+    'classic bacon':   ['cheddar','bacon','molho especial'],
+    'classic salad':   ['cheddar','alface','tomate','molho especial'],
+    'classic burguer': ['cheddar']
+  };
+
+  function ingredientesDe(p){
+    if(!p) return [];
+    if(Array.isArray(p.ingredientes)){
+      // Lista propria do produto manda, inclusive uma lista vazia de
+      // proposito: quem apagar tudo no painel quer o lanche sem botoes.
+      return p.ingredientes.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
+    }
+    return INGREDIENTES_PADRAO[String(p.name || '').trim().toLowerCase()] || [];
   }
 
-  /* A chave junta item repetido no carrinho. Precisa sair de UM lugar só:
-     montada à mão em dois pontos, basta um deles esquecer o ponto da carne
-     para o carrinho parar de somar o item repetido — ou pior, somar dois que
-     deviam ficar separados. */
-  const chaveItem = (produtoId, forItem, ponto) =>
-    produtoId + "|" + (forItem || "") + "|" + (ponto || "");
+  /* A chave junta item repetido no carrinho. Precisa sair de UM lugar so:
+     montada a mao em dois lugares, basta um deles esquecer as retiradas para
+     o carrinho somar dois lanches que deviam ficar separados -- e um dos dois
+     sairia errado da chapa. Ordenada para que "sem cebola, sem picles" e
+     "sem picles, sem cebola" sejam a MESMA linha. */
+  const chaveItem = (produtoId, forItem, retirar) =>
+    produtoId + "|" + (forItem || "") + "|" +
+    (Array.isArray(retirar) ? retirar.slice().sort().join(',') : "");
 
-  function pushToCart(p, forItem, silencioso, ponto){
-    const comPonto = pedePonto(p) ? (ponto || PONTO_PADRAO) : "";
-    const key = chaveItem(p.id, forItem, comPonto);
+  // "SEM CEBOLA, SEM PICLES" -- e assim que sai na comanda e na cozinha.
+  function textoRetiradas(retirar){
+    if(!Array.isArray(retirar) || retirar.length === 0) return "";
+    return retirar.map(x => 'SEM ' + String(x).toUpperCase()).join(', ');
+  }
+
+  function pushToCart(p, forItem, silencioso, retirar){
+    // Tirar ingrediente NAO muda o preco -- so o que sai da chapa.
+    const tira = Array.isArray(retirar) ? retirar.slice().sort() : [];
+    const key = chaveItem(p.id, forItem, tira);
     const existing = cart.find(c => c.key === key);
     if(existing) existing.qty += 1;
-    else cart.push({key, productId: p.id, cat: p.cat, name: p.name, price: p.price, icon: p.icon, photo: p.photo || "", qty: 1, forItem: forItem || "", ponto: comPonto});
+    else cart.push({key, productId: p.id, cat: p.cat, name: p.name, price: p.price, icon: p.icon, photo: p.photo || "", qty: 1, forItem: forItem || "", retirar: tira});
     updateCartUI(); renderMenu();
     if(!existing && !silencioso) showToast(p.name + (forItem ? " → " + forItem : "") + " adicionado ✓");
     rastrear('AddToCart', {
@@ -2174,28 +2254,10 @@
     openOverlay('addonOverlay');
   }
 
-  // Permite trocar (ou tirar) o lanche vinculado a um adicional já no carrinho
-  function trocarPonto(cartKey, novoPonto){
-    const item = cart.find(c => c.key === cartKey); if(!item) return;
-    const novaKey = chaveItem(item.productId, item.forItem, novoPonto);
-    const jaExiste = cart.find(c => c.key === novaKey && c.key !== cartKey);
-    if(jaExiste){
-      // Já havia o mesmo lanche nesse ponto: junta, em vez de deixar duas
-      // linhas iguais no carrinho.
-      jaExiste.qty += item.qty;
-      cart = cart.filter(c => c.key !== cartKey);
-    }else{
-      item.ponto = novoPonto;
-      item.key = novaKey;
-    }
-    salvarCarrinho();
-    updateCartUI();
-    showToast(`${item.name}: ${novoPonto} ✓`);
-  }
-
+  // Permite trocar (ou tirar) o lanche vinculado a um adicional ja no carrinho
   function relinkAddon(cartKey, newFor){
     const item = cart.find(c => c.key === cartKey); if(!item) return;
-    const novaKey = chaveItem(item.productId, newFor, item.ponto);
+    const novaKey = chaveItem(item.productId, newFor, item.retirar);
     const jaExiste = cart.find(c => c.key === novaKey && c.key !== cartKey);
     if(jaExiste){
       // já tem esse adicional no mesmo lanche: junta as quantidades
@@ -2253,9 +2315,7 @@
                    </select>`
                 : `<span class="addon-warn">Adicione um lanche pra vincular</span>`
             ) : ''}
-            ${c.ponto ? `<select class="addon-link" data-ponto="${c.key}" aria-label="Ponto da carne">
-                 ${PONTOS.map(pt => `<option value="${pt}" ${c.ponto === pt ? 'selected' : ''}>🔥 ${pt}</option>`).join('')}
-               </select>` : ''}
+            ${(c.retirar && c.retirar.length) ? `<span class="ci-retirar">${escapeHtml(textoRetiradas(c.retirar))}</span>` : ''}
           </div>
           <div class="qty-ctrl">
             <button data-qty="${c.key}" data-delta="-1">−</button>
@@ -2264,7 +2324,6 @@
           </div>
         </div>`;
       }).join('');
-      box.querySelectorAll('[data-ponto]').forEach(sel => sel.addEventListener('change', () => trocarPonto(sel.dataset.ponto, sel.value)));
       box.querySelectorAll('[data-qty]').forEach(btn => btn.addEventListener('click', () => changeQty(btn.dataset.qty, parseInt(btn.dataset.delta))));
       box.querySelectorAll('[data-linkfor]').forEach(sel => sel.addEventListener('change', () => relinkAddon(sel.dataset.linkfor, sel.value)));
     }
@@ -2831,7 +2890,7 @@
       order = {
         code, dailyNumber,
         customerName: name, phone, address, table, orderType: selectedOrderType, payment, notes,
-        items: cart.map(c => ({name:c.name, price:c.price, qty:c.qty, forItem:c.forItem || "", ponto:c.ponto || ""})),
+        items: cart.map(c => ({name:c.name, price:c.price, qty:c.qty, forItem:c.forItem || "", retirar:c.retirar || []})),
         subtotal: cartSubtotal(),
         deliveryFee: taxaEntregaFinal(),
         feePending: taxaACombinar(),
@@ -2932,7 +2991,8 @@
     lines.push("");
     lines.push("*ITENS:*");
     o.items.forEach(i => lines.push("• " + i.qty + "x " + i.name
-      + (i.ponto ? " [" + i.ponto + "]" : "")
+      + ((i.retirar && i.retirar.length) ? " [" + i.retirar.map(x => "SEM " + String(x).toUpperCase()).join(", ") + "]"
+         : (i.ponto ? " [" + i.ponto + "]" : ""))   // pedido antigo ainda tem ponto
       + (i.forItem ? " (no " + i.forItem + ")" : "") + " — " + money(i.price * i.qty)));
     lines.push("");
     if(o.feePending){
