@@ -549,6 +549,7 @@
     display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;
     padding-bottom:14px; border-bottom:1px solid var(--line);
   }
+  .btn-mais{opacity:1 !important; border-style:dashed !important;}
   .grupo-btn{
     flex:1; min-width:110px; background:var(--pitch); border:1px solid var(--line);
     border-radius:12px; padding:13px 12px; font-size:13.5px; font-weight:700;
@@ -1456,10 +1457,10 @@
 
         <div class="admin-tabs" id="adminTabsBar">
           <!-- OPERAÇÃO: o que se usa durante o serviço -->
-          <button class="admin-tab-btn active" data-atab="pedidos" data-g="operacao">📋 Pedidos <span id="pendingBadge"></span></button>
-          <button class="admin-tab-btn" data-atab="cozinha" data-g="operacao">👨‍🍳 Cozinha <span id="kitchenBadge"></span></button>
-          <button class="admin-tab-btn" data-atab="mesas" data-g="operacao">🪑 Mesas <span id="openTablesBadge"></span></button>
-          <button class="admin-tab-btn" data-atab="caixa" data-g="operacao">💳 Caixa <span id="caixaBadge"></span></button>
+          <button class="admin-tab-btn active" data-atab="pedidos" data-g="operacao" data-primaria="1">📋 Pedidos <span id="pendingBadge"></span></button>
+          <button class="admin-tab-btn" data-atab="cozinha" data-g="operacao" data-primaria="1">👨‍🍳 Cozinha <span id="kitchenBadge"></span></button>
+          <button class="admin-tab-btn" data-atab="mesas" data-g="operacao" data-primaria="1">🪑 Mesas <span id="openTablesBadge"></span></button>
+          <button class="admin-tab-btn" data-atab="caixa" data-g="operacao" data-primaria="1">💳 Caixa <span id="caixaBadge"></span></button>
           <button class="admin-tab-btn" data-atab="tv" data-g="operacao">📺 Painel TV</button>
           <button class="admin-tab-btn" data-atab="entregas" data-g="operacao" style="display:none;">🛵 Entregas</button>
 
@@ -1483,6 +1484,7 @@
           <button class="admin-tab-btn" data-atab="modulos" data-g="config">🧩 Módulos</button>
           <button class="admin-tab-btn" data-atab="impressora" data-g="config">🖨️ Impressora <span id="impressoraBadge"></span></button>
           <button class="admin-tab-btn" data-atab="erros" data-g="config">🐞 Erros <span id="errosBadge"></span></button>
+          <button class="admin-tab-btn btn-mais" id="btnMais" type="button">⋯ Mais</button>
         </div>
 
         <!-- DASHBOARD TAB -->
@@ -7878,20 +7880,38 @@
   // rolando lateralmente pra no máximo 6 por vez.
   let grupoAtivo = guardar.ler('omarkin_grupo') || 'operacao';
 
+  /* ---------- BARRA RECOLHIDA ----------
+     Durante o serviço só quatro telas são usadas: Pedidos, Cozinha, Mesas e
+     Caixa. O resto existe e continua existindo -- nada foi removido -- mas
+     ficava disputando espaço com elas numa barra de 21 botões mais 4 de
+     grupo. Recolhida, a barra mostra 5 controles em vez de 10.
+
+     "Mais" abre a navegação por grupos que já existia, inteira. */
+  let barraExpandida = guardar.ler('omarkin_barra_aberta') === '1';
+
   function aplicarGrupo(){
     document.querySelectorAll('.grupo-btn').forEach(b =>
       b.classList.toggle('active', b.dataset.grupo === grupoAtivo));
 
+    const grupos = document.getElementById('gruposNav');
+    if(grupos) grupos.style.display = barraExpandida ? '' : 'none';
+    const btnMais = document.getElementById('btnMais');
+    if(btnMais) btnMais.textContent = barraExpandida ? '✕ Menos' : '⋯ Mais';
+
     document.querySelectorAll('.admin-tab-btn').forEach(btn => {
-      const doGrupo = btn.dataset.g === grupoAtivo;
-      // guarda a visibilidade decidida por permissão/módulo
+      if(btn.id === 'btnMais') return;
+      // A permissão continua mandando: recolher nunca pode REVELAR uma aba
+      // que a função da pessoa não alcança.
       const permitida = btn.dataset.permitida !== 'nao';
-      btn.style.display = (doGrupo && permitida) ? 'inline-flex' : 'none';
+      const mostrar = barraExpandida
+        ? (btn.dataset.g === grupoAtivo)
+        : (btn.dataset.primaria === '1' || btn.classList.contains('active'));
+      btn.style.display = (mostrar && permitida) ? 'inline-flex' : 'none';
     });
 
     // se a aba aberta não é deste grupo, abre a primeira do grupo
     const atual = document.querySelector('.admin-tab-btn.active');
-    if(!atual || atual.dataset.g !== grupoAtivo){
+    if(barraExpandida && (!atual || atual.dataset.g !== grupoAtivo)){
       const primeira = document.querySelector(`.admin-tab-btn[data-g="${grupoAtivo}"]:not([style*="display: none"])`);
       if(primeira) primeira.click();
     }
@@ -7918,6 +7938,12 @@
       el.style.display = n > 0 ? 'inline-flex' : 'none';
     });
   }
+
+  document.getElementById('btnMais').addEventListener('click', () => {
+    barraExpandida = !barraExpandida;
+    guardar.salvar('omarkin_barra_aberta', barraExpandida ? '1' : '0');
+    aplicarGrupo();
+  });
 
   document.querySelectorAll('.grupo-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -10702,6 +10728,9 @@
       const painel = document.getElementById('atab' + t.charAt(0).toUpperCase() + t.slice(1));
       if(painel) painel.style.display = (t === tab) ? 'block' : 'none';
     });
+    // Com a barra recolhida, a aba escolhida fora das quatro fica visivel
+    // enquanto estiver aberta -- e some quando a pessoa volta para uma delas.
+    if(typeof barraExpandida !== 'undefined' && !barraExpandida) aplicarGrupo();
     if(tab === 'pedidos') renderAdminOrders();
     if(tab === 'adicionais') renderAddonTab();
     if(tab === 'modulos') renderModulos();
