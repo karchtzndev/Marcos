@@ -5730,7 +5730,7 @@
     else if(currentOrderView==='tabela') renderViewTabela(list);
     else renderViewKanban(list);
   }
-  function paymentLabel(p){ return {dinheiro:"Dinheiro", cartao:"Cartão", pix:"Pix"}[p] || p || "–"; }
+  function paymentLabel(p){ return {dinheiro:"Dinheiro", cartao:"Cartão", pix:"Pix", aofinal:"Pagar no final"}[p] || p || "–"; }
 
   // Agrupa os adicionais logo abaixo do lanche a que pertencem, pra
   // cozinha montar certo sem precisar cruzar as linhas da comanda.

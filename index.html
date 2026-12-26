@@ -824,6 +824,24 @@
   .ck-tot-row.final span:last-child{font-family:'Anton',sans-serif; font-size:22px; color:var(--mustard);}
   .ck-free{color:var(--green); font-weight:700;}
 
+  /* ---------- MESA FIXA E BEBIDA NO FECHAMENTO ---------- */
+  .mesa-fixa{background:var(--ember); color:var(--pitch); border-radius:12px;
+    padding:14px 16px; font-family:'Anton',sans-serif; font-size:20px; text-align:center;
+    letter-spacing:.5px;}
+  .mesa-trocar{display:block; margin:8px auto 0; background:none; border:none;
+    color:rgba(242,233,218,.6); font:inherit; font-size:12.5px; text-decoration:underline;
+    cursor:pointer; padding:4px;}
+  .bebida-lista{display:flex; gap:10px; overflow-x:auto; padding-bottom:4px;
+    scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;}
+  .bebida-chip{flex:0 0 auto; scroll-snap-align:start; background:transparent;
+    border:1.5px solid var(--line); color:var(--cream); border-radius:12px;
+    padding:10px 14px; font:inherit; font-size:13.5px; cursor:pointer; text-align:center;
+    display:flex; flex-direction:column; gap:3px; min-width:96px; transition:.15s;
+    touch-action:manipulation;}
+  .bebida-chip b{font-size:13.5px; font-weight:700;}
+  .bebida-chip span{color:var(--mustard); font-weight:700; font-size:12.5px;}
+  .bebida-chip:active{border-color:var(--mustard);}
+
   /* ---------- TIRAR INGREDIENTE ---------- */
   .tirar-lista{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px;}
   .tirar-chip{background:transparent; border:1.5px solid var(--line); color:var(--cream);
@@ -1175,10 +1193,14 @@
       <div class="field" id="ckPhoneField"><label>WhatsApp</label><input type="text" id="ckPhone" placeholder="(00) 00000-0000"></div>
       <div class="field">
         <label>Tipo de pedido</label>
-        <div class="type-toggle">
+        <div class="type-toggle" id="ckTypeToggle">
           <button type="button" class="type-btn active" data-ordertype="entrega">🛵 Entrega</button>
           <button type="button" class="type-btn" data-ordertype="retirada">🏠 Balcão</button>
           <button type="button" class="type-btn" data-ordertype="mesa">🪑 Mesa</button>
+        </div>
+        <div id="ckMesaFixa" style="display:none;">
+          <div class="mesa-fixa" id="ckMesaFixaRotulo">🪑 Mesa</div>
+          <button type="button" class="mesa-trocar" id="ckTrocarMesa">não estou nesta mesa</button>
         </div>
       </div>
       <div id="ckAddressField">
@@ -1213,10 +1235,16 @@
       </div>
       <div class="field"><label>Forma de pagamento</label>
         <select id="ckPayment">
+          <option value="" selected disabled>Escolha como vai pagar</option>
           <option value="dinheiro">Dinheiro</option>
           <option value="cartao">Cartão (na entrega/retirada)</option>
           <option value="pix">Pix</option>
+          <option value="aofinal">Pagar no final</option>
         </select>
+      </div>
+      <div class="field" id="ckBebidasField" style="display:none;">
+        <label>Falta a bebida?</label>
+        <div class="bebida-lista" id="ckBebidasList"></div>
       </div>
       <div class="field"><label>Observações (opcional)</label><textarea id="ckNotes" placeholder="Ex: troco para R$ 50, interfone quebrado..."></textarea></div>
       <div class="error-msg" id="checkoutError"></div>
@@ -2351,8 +2379,8 @@
       document.getElementById('qbCount').textContent = count;
       document.getElementById('qbTotal').textContent = money(cartTotal());
       const btn = document.getElementById('qbCheckout');
-      btn.disabled = !storeIsOpen;
-      btn.textContent = storeIsOpen ? "Finalizar pedido →" : "🔒 Loja fechada";
+      btn.disabled = !lojaAbertaAgora;
+      btn.textContent = lojaAbertaAgora ? "Finalizar pedido →" : "🔒 Loja fechada";
       bar.classList.add('show');
       document.body.classList.add('has-quickbar');
     }else{
@@ -2378,10 +2406,11 @@
   document.getElementById('openCart').addEventListener('click', () => { updateCartUI(); openOverlay('cartOverlay'); });
   document.getElementById('qbReview').addEventListener('click', () => { updateCartUI(); openOverlay('cartOverlay'); });
   document.getElementById('qbCheckout').addEventListener('click', () => {
-    if(!storeIsOpen){ alert("A loja está fechada no momento. " + storeClosedMsg); return; }
+    if(!lojaAbertaAgora){ alert("A loja está fechada no momento. " + storeClosedMsg); return; }
     if(cart.length === 0) return;
     openOverlay('checkoutOverlay');
     renderCheckoutSummary();
+    renderBebidasNoCheckout();
     mostrarCampoCupom();
     renderEnderecosSalvos();
     autofillCustomer();
@@ -2389,10 +2418,11 @@
     rastrear('InitiateCheckout', {value: cartTotal(), itens: itensDoCarrinho()});
   });
   document.getElementById('goCheckout').addEventListener('click', () => {
-    if(!storeIsOpen){ alert("A loja está fechada no momento. " + storeClosedMsg); return; }
+    if(!lojaAbertaAgora){ alert("A loja está fechada no momento. " + storeClosedMsg); return; }
     if(cart.length === 0){ alert("Seu carrinho está vazio."); return; }
     closeOverlay('cartOverlay'); openOverlay('checkoutOverlay');
     renderCheckoutSummary();
+    renderBebidasNoCheckout();
     mostrarCampoCupom();
     renderEnderecosSalvos();
     autofillCustomer();
@@ -2409,6 +2439,65 @@
     rastrear('AddPaymentInfo', {value: cartTotal(), itens: itensDoCarrinho()});
   });
 
+  /* ---------- MESA PELO QR ----------
+     Quem chegou pelo QR da mesa JA disse onde esta. Mostrar "Entrega /
+     Balcao / Mesa" so cria chance de errar: basta um toque sem querer para
+     o pedido virar entrega e a cozinha mandar para um endereco que ninguem
+     digitou. Entao o seletor some e fica so o rotulo da mesa, com uma saida
+     discreta para quem pegou o celular de outra mesa. */
+  let modoMesaFixa = false;
+
+  function entrarModoMesa(mesa){
+    modoMesaFixa = true;
+    selectedOrderType = 'mesa';
+    document.getElementById('ckTypeToggle').style.display = 'none';
+    document.getElementById('ckMesaFixa').style.display = 'block';
+    document.getElementById('ckMesaFixaRotulo').textContent = '🪑 Mesa ' + mesa;
+    document.getElementById('ckAddressField').style.display = 'none';
+    document.getElementById('ckPhoneField').style.display = 'none';
+    // O numero ja veio no QR: pedir de novo e digitacao a toa.
+    document.getElementById('ckTableField').style.display = 'none';
+    document.getElementById('ckTable').value = mesa;
+    // Na mesa a conta fica aberta e a equipe recebe ao fechar.
+    const pag = document.getElementById('ckPayment');
+    pag.value = 'aofinal';
+    pag.closest('.field').style.display = 'none';
+    // So o primeiro nome, e lembrado do pedido anterior.
+    const campoNome = document.getElementById('ckName');
+    campoNome.placeholder = 'Seu primeiro nome';
+    const lab = campoNome.closest('.field') && campoNome.closest('.field').querySelector('label');
+    if(lab) lab.textContent = 'Seu primeiro nome';
+    const lembrado = guardar.ler('omarkin_primeiro_nome', true);
+    if(lembrado && !campoNome.value) campoNome.value = lembrado;
+    const badge = document.getElementById('tableBadge');
+    if(badge){ badge.textContent = "🪑 Você está na Mesa " + mesa; badge.style.display = 'block'; }
+  }
+
+  function sairModoMesa(){
+    modoMesaFixa = false;
+    guardar.apagar('omarkin_mesa', true);
+    document.getElementById('ckTypeToggle').style.display = '';
+    document.getElementById('ckMesaFixa').style.display = 'none';
+    document.getElementById('ckPayment').closest('.field').style.display = '';
+    document.getElementById('ckPayment').value = '';
+    document.getElementById('ckPhoneField').style.display = 'block';
+    document.getElementById('ckTableField').style.display = 'block';
+    document.getElementById('ckTable').value = '';
+    const badge = document.getElementById('tableBadge');
+    if(badge) badge.style.display = 'none';
+    const campoNome = document.getElementById('ckName');
+    campoNome.placeholder = 'Nome completo';
+    const lab = campoNome.closest('.field') && campoNome.closest('.field').querySelector('label');
+    if(lab) lab.textContent = 'Seu nome';
+    // volta para o padrao da loja
+    document.querySelectorAll('[data-ordertype]').forEach(b => b.classList.toggle('active', b.dataset.ordertype === 'entrega'));
+    selectedOrderType = 'entrega';
+    document.getElementById('ckAddressField').style.display = 'block';
+    showToast('Escolha o tipo de pedido');
+  }
+
+  document.getElementById('ckTrocarMesa').addEventListener('click', sairModoMesa);
+
   // Mesa vinda do QR code: ?mesa=7
   function applyTableFromURL(){
     const params = new URLSearchParams(window.location.search);
@@ -2424,14 +2513,41 @@
     if(num < 1 || num > 999) return;
     const mesa = String(num);
     guardar.salvar('omarkin_mesa', mesa, true);
-    selectedOrderType = 'mesa';
     document.querySelectorAll('[data-ordertype]').forEach(b => b.classList.toggle('active', b.dataset.ordertype === 'mesa'));
-    document.getElementById('ckAddressField').style.display = 'none';
-    document.getElementById('ckTableField').style.display = 'block';
-    document.getElementById('ckPhoneField').style.display = 'none';
-    document.getElementById('ckTable').value = mesa;
-    const badge = document.getElementById('tableBadge');
-    if(badge){ badge.textContent = "🪑 Você está na Mesa " + mesa; badge.style.display = 'block'; }
+    entrarModoMesa(mesa);
+  }
+
+  /* ---------- FALTA A BEBIDA? ----------
+     Lanche sem bebida e a venda que mais escapa, e mandar a pessoa voltar ao
+     cardapio no meio do fechamento perde o pedido. Entao a linha aparece
+     aqui mesmo, rolando de lado, e some sozinha assim que entra uma bebida
+     no carrinho -- quem ja pediu nao precisa ver oferta. */
+  function renderBebidasNoCheckout(){
+    const campo = document.getElementById('ckBebidasField');
+    const lista = document.getElementById('ckBebidasList');
+    if(!campo || !lista) return;
+
+    const jaTem = cart.some(c => c.cat === 'bebidas' || c.cat === 'combo');
+    const opcoes = products.filter(x => (x.cat === 'bebidas' || x.cat === 'combo') && x.active !== false);
+    if(jaTem || opcoes.length === 0){ campo.style.display = 'none'; return; }
+
+    campo.style.display = 'block';
+    lista.innerHTML = opcoes.map(b => `
+      <button type="button" class="bebida-chip" data-bebida="${escapeHtml(b.id)}">
+        <b>${b.icon || '🥤'} ${escapeHtml(b.name)}</b>
+        <span>${money(b.price)}</span>
+      </button>`).join('');
+
+    lista.querySelectorAll('[data-bebida]').forEach(btn => btn.addEventListener('click', () => {
+      const prod = products.find(x => x.id === btn.dataset.bebida);
+      if(!prod) return;
+      // Direto no carrinho: abrir outra janela aqui seria mais um passo
+      // entre a pessoa e o pedido, que e o oposto do pedido.
+      pushToCart(prod, "", true);
+      showToast(prod.name + ' adicionado ✓');
+      renderCheckoutSummary();
+      renderBebidasNoCheckout();
+    }));
   }
 
   // Monta o resumo do pedido no checkout, com adicionais aninhados
@@ -2712,6 +2828,8 @@
   }
   let storeWhatsappNumber = "";
   let storeIsOpen = true;
+  // O que o resto da tela consulta. applyStoreStatus mantem isto em dia.
+  let lojaAbertaAgora = true;
   let storePrepTime = 25;      // valor de fallback, enquanto a média real não chega
   let tempoPreparoReal = null;  // preenchido com dado de verdade, se existir
   let features = {};
@@ -2760,22 +2878,109 @@
     }).join('');
   }
 
+  /* ---------- A LOJA ESTA ABERTA AGORA? ----------
+     Pelo horario cadastrado, no fuso da loja -- nao pela hora do aparelho e
+     nao por um interruptor que alguem precisa lembrar de virar.
+
+     O caso que quebra implementacao ingenua e o expediente que passa da
+     meia-noite (19:00 as 01:00): as 00:30 de domingo a loja esta aberta pelo
+     expediente de SABADO. Comparar so com o dia de hoje diria "fechada" com
+     a chapa ligada e o cliente na porta. */
+  const HORARIO_PADRAO = {0:{aberto:true,abre:'19:00',fecha:'23:00'},1:{aberto:false},2:{aberto:false},
+                          3:{aberto:true,abre:'19:00',fecha:'23:00'},4:{aberto:true,abre:'19:00',fecha:'23:00'},
+                          5:{aberto:true,abre:'19:00',fecha:'23:00'},6:{aberto:true,abre:'19:00',fecha:'23:00'}};
+  const DIAS_CURTOS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  let horariosLoja = null;
+
+  function emMinutos(t){
+    const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
+    return m ? (Number(m[1]) * 60 + Number(m[2])) : null;
+  }
+  function agoraNaLoja(){
+    try{
+      const partes = new Intl.DateTimeFormat('en-GB', {timeZone: FUSO_LOJA,
+        hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
+      const h = Number(partes.find(x => x.type === 'hour').value);
+      const m = Number(partes.find(x => x.type === 'minute').value);
+      const dia = DIAS_CURTOS.indexOf(new Intl.DateTimeFormat('en-US',
+        {timeZone: FUSO_LOJA, weekday:'short'}).format(new Date()));
+      return {minutos: h * 60 + m, dia: dia < 0 ? new Date().getDay() : dia};
+    }catch(e){
+      const d = new Date();
+      return {minutos: d.getHours() * 60 + d.getMinutes(), dia: d.getDay()};
+    }
+  }
+  function diaDe(h, i){ return h[i] || h[String(i)] || {aberto:false}; }
+
+  function statusDoHorario(horarios){
+    const h = horarios || HORARIO_PADRAO;
+    const {minutos, dia} = agoraNaLoja();
+
+    const hoje = diaDe(h, dia);
+    if(hoje.aberto === true){
+      const ini = emMinutos(hoje.abre), fim = emMinutos(hoje.fecha);
+      if(ini !== null && fim !== null){
+        const aberta = fim > ini ? (minutos >= ini && minutos < fim) : (minutos >= ini);
+        if(aberta) return {aberta:true, abre:null};
+      }
+    }
+    // Expediente de ontem que atravessou a meia-noite.
+    const ontem = diaDe(h, (dia + 6) % 7);
+    if(ontem.aberto === true){
+      const ini = emMinutos(ontem.abre), fim = emMinutos(ontem.fecha);
+      if(ini !== null && fim !== null && fim <= ini && minutos < fim) return {aberta:true, abre:null};
+    }
+    // Fechada: a proxima abertura, para o aviso dizer a que horas voltamos.
+    for(let i = 0; i < 8; i++){
+      const d = diaDe(h, (dia + i) % 7);
+      if(d.aberto !== true) continue;
+      const ini = emMinutos(d.abre);
+      if(ini === null) continue;
+      if(i === 0 && minutos >= ini) continue;   // hoje ja passou
+      return {aberta:false, abre:d.abre};
+    }
+    return {aberta:false, abre:null};
+  }
+
   function applyStoreStatus(){
+    /* Duas travas, e as duas precisam deixar passar:
+        - o horario cadastrado (abaixo);
+        - o interruptor do painel, que serve para fechar fora de hora
+          (chapa quebrada, falta de insumo). Ele fecha, nunca abre: para
+          atender fora do expediente, muda-se o horario. */
+    const porHorario = statusDoHorario(horariosLoja);
+    const aberta = porHorario.aberta && storeIsOpen !== false;
+    lojaAbertaAgora = aberta;
+
     const banner = document.getElementById('closedBanner');
-    if(storeIsOpen){
+    if(aberta){
       banner.style.display = 'none';
     }else{
-      banner.textContent = "🔒 " + storeClosedMsg;
+      const fmt = t => String(t || '').replace(':00', 'h').replace(':', 'h');
+      banner.textContent = (!porHorario.aberta && porHorario.abre)
+        ? "🔒 Estamos fechados, abrimos às " + fmt(porHorario.abre)
+        : "🔒 " + storeClosedMsg;
       banner.style.display = 'block';
     }
     const checkoutBtn = document.getElementById('goCheckout');
     if(checkoutBtn){
-      checkoutBtn.disabled = !storeIsOpen;
-      checkoutBtn.textContent = storeIsOpen ? "Finalizar pedido" : "🔒 Loja fechada no momento";
-      checkoutBtn.style.opacity = storeIsOpen ? "1" : "0.5";
-      checkoutBtn.style.cursor = storeIsOpen ? "pointer" : "not-allowed";
+      checkoutBtn.disabled = !aberta;
+      checkoutBtn.textContent = aberta ? "Finalizar pedido" : "🔒 Loja fechada no momento";
+      checkoutBtn.style.opacity = aberta ? "1" : "0.5";
+      checkoutBtn.style.cursor = aberta ? "pointer" : "not-allowed";
+    }
+    const confirmar = document.getElementById('confirmOrderBtn');
+    if(confirmar){
+      // Quem ja estava com o fechamento aberto quando deu a hora nao pode
+      // conseguir confirmar: o pedido entraria com a loja fechada.
+      confirmar.disabled = !aberta;
+      confirmar.textContent = aberta ? "Confirmar pedido" : "🔒 Loja fechada";
     }
   }
+
+  /* Sem isto, quem abriu o site as 22h55 continuaria conseguindo pedir as
+     23h30: o estado so era calculado quando o documento da loja mudava. */
+  setInterval(() => { try{ applyStoreStatus(); }catch(e){} }, 60 * 1000);
 
   function currentDeliveryFee(){
     if(selectedOrderType !== 'entrega') return 0;
@@ -2792,6 +2997,7 @@
   function watchStoreInfo(){
     db.collection('store').doc('info').onSnapshot((doc) => {
       const info = doc.exists ? doc.data() : {};
+      horariosLoja = info.horarios || null;
       renderHorariosCliente(info.horarios);
       if(info.address) document.getElementById('infoAddress').textContent = info.address;
       if(info.instagram) document.getElementById('infoInstagram').textContent = info.instagram;
@@ -2877,7 +3083,10 @@
       if(!document.getElementById('ckNumero').value.trim()){ errEl.textContent = "Informe o número."; return; }
     }
     if(selectedOrderType === 'mesa' && !table){ errEl.textContent = "Informe o número da mesa."; return; }
-    if(!storeIsOpen){ errEl.textContent = "A loja está fechada no momento."; return; }
+    // "Dinheiro" nao vem mais pre-marcado: quem nao escolher nada seria
+    // registrado como dinheiro sem ter dito isso, e o caixa fecharia errado.
+    if(!payment){ errEl.textContent = "Escolha como vai pagar."; return; }
+    if(!lojaAbertaAgora){ errEl.textContent = "A loja está fechada no momento."; return; }
     errEl.textContent = "";
 
     const btn = document.getElementById('confirmOrderBtn');
@@ -2964,6 +3173,9 @@
         }
       }));
       if(selectedOrderType === 'mesa' && table) guardar.salvar('omarkin_mesa', table, true);
+      // Lembra o primeiro nome: na mesa a pessoa costuma pedir de novo na
+      // mesma noite, e digitar o nome a cada rodada cansa.
+      if(name) guardar.salvar('omarkin_primeiro_nome', name.split(' ')[0], true);
     }catch(e){}
 
     // Abre o WhatsApp da loja com o pedido completo
@@ -3007,7 +3219,7 @@
     if(o.notes) { lines.push(""); lines.push("*Observações:* " + o.notes); }
     return lines.join("\n");
   }
-  function paymentLabelCliente(p){ return {dinheiro:"Dinheiro", cartao:"Cartão", pix:"Pix"}[p] || p || "-"; }
+  function paymentLabelCliente(p){ return {dinheiro:"Dinheiro", cartao:"Cartão", pix:"Pix", aofinal:"Pagar no final"}[p] || p || "-"; }
 
   function sendOrderToWhatsapp(order){
     const link = waLink(storeWhatsappNumber, buildOrderMessage(order));
